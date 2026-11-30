@@ -87,6 +87,23 @@ export interface Enquiry {
   items: DocumentItem[];
   allSummary?: string;
   company?: CompanyEntity;
+
+  // Creator Tracking (Who generated the record)
+  createdByName?: string;
+  createdByEmail?: string;
+  createdByRole?: string;
+  createdByIp?: string;
+  createdAt?: string;
+
+  // Versioning & Modifications (Max 2 historical copies retained)
+  version?: number;
+  versionHistory?: DocumentVersionSnapshot[];
+  lastModifiedByName?: string;
+  lastModifiedByEmail?: string;
+  lastModifiedByRole?: string;
+  lastModifiedByIp?: string;
+  lastModifiedAt?: string;
+  lastChangeNote?: string;
 }
 
 export interface Order {

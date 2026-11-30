@@ -16,9 +16,12 @@ import {
   DocumentItem,
   DocumentVersionSnapshot,
   CompanyEntity,
+  UserProfile,
+  UserRole,
 } from '../types';
 import { SequenceService } from './sequence.service';
 import { FirestoreService } from './firestore.service';
+import { AuditService } from './audit.service';
 
 function clean(v: any): string {
   if (v === null || v === undefined) return '';
@@ -572,6 +575,11 @@ export class SheetsService {
     const sheet = this.workbook!.getWorksheet('ENQUIRIES');
     if (!sheet) return [];
 
+    let firestoreMap: Record<string, any> = {};
+    try {
+      firestoreMap = await FirestoreService.getRecords('enquiries');
+    } catch (e) {}
+
     const enquiries: Enquiry[] = [];
     const s = (search || '').toLowerCase().trim();
     const st = (status || '').toLowerCase().trim();
@@ -589,8 +597,11 @@ export class SheetsService {
       const entity = resolveCompanyEntity(compTag || id);
       if (company && company !== 'ALL' && entity !== company) return;
 
+      const cleanKey = id.replace(/[\/\\]/g, '_').trim();
+      const fsData = firestoreMap[cleanKey];
+
       const allSummary = clean(row.getCell(12).value);
-      const items = parseItemsSummary(allSummary);
+      let items = parseItemsSummary(allSummary);
 
       // If summary is empty, check flattened columns (M=13, N=14, etc.)
       if (items.length === 0) {
@@ -605,21 +616,47 @@ export class SheetsService {
         }
       }
 
+      if (fsData?.items && fsData?.items.length > 0 && fsData?.version && fsData.version > 1) {
+        items = fsData.items;
+      }
+
+      const assigned = clean(row.getCell(4).value);
+      const enqDate = clean(row.getCell(2).value) || new Date().toISOString().split('T')[0];
+
       const enquiry: Enquiry = {
         id,
-        date: clean(row.getCell(2).value) || new Date().toISOString().split('T')[0],
+        date: enqDate,
         customer,
-        assignedPerson: clean(row.getCell(4).value),
+        assignedPerson: assigned,
         city: clean(row.getCell(5).value),
         state: clean(row.getCell(6).value),
         contactPerson: clean(row.getCell(7).value),
         phone: clean(row.getCell(8).value),
         email: clean(row.getCell(9).value),
         status: currentStatus,
-        remarks: clean(row.getCell(11).value),
+        remarks: fsData?.remarks || clean(row.getCell(11).value),
         items,
-        allSummary: items.map((it) => `${it.description} | Qty: ${it.qty}${it.unitPrice ? ` | Rate: ${it.unitPrice}` : ''}${it.hsn ? ` | HSN: ${it.hsn}` : ''}`).join(' ; '),
+        allSummary: (fsData?.allSummary && fsData?.version > 1)
+          ? fsData.allSummary
+          : items.map((it) => `${it.description} | Qty: ${it.qty}${it.unitPrice ? ` | Rate: ${it.unitPrice}` : ''}${it.hsn ? ` | HSN: ${it.hsn}` : ''}`).join(' ; '),
         company: entity,
+
+        // Creator Tracking (Who generated the record)
+        createdByName: fsData?.createdByName || assigned || 'Sales Executive',
+        createdByEmail: fsData?.createdByEmail || '',
+        createdByRole: fsData?.createdByRole || 'SALES',
+        createdByIp: fsData?.createdByIp || 'Recorded',
+        createdAt: fsData?.createdAt || enqDate,
+
+        // Versioning & Modifications (Max 2 historical copies retained)
+        version: fsData?.version || 1,
+        versionHistory: fsData?.versionHistory || [],
+        lastModifiedAt: fsData?.lastModifiedAt,
+        lastModifiedByName: fsData?.lastModifiedByName,
+        lastModifiedByEmail: fsData?.lastModifiedByEmail,
+        lastModifiedByRole: fsData?.lastModifiedByRole,
+        lastModifiedByIp: fsData?.lastModifiedByIp,
+        lastChangeNote: fsData?.lastChangeNote,
       };
 
       if (
@@ -656,6 +693,8 @@ export class SheetsService {
     remarks?: string;
     items: DocumentItem[];
     company?: CompanyEntity;
+    user?: { name: string; email: string; role: string };
+    ip?: string;
   }): Promise<Enquiry> {
     await this.init();
     const sheet = this.workbook!.getWorksheet('ENQUIRIES');
@@ -839,7 +878,7 @@ export class SheetsService {
       id: enqId!,
       date: enqDate,
       customer: data.customer,
-      assignedPerson: data.assignedPerson,
+      assignedPerson: data.assignedPerson || data.user?.name,
       city: data.city,
       state: data.state,
       contactPerson: data.contactPerson,
@@ -850,9 +889,209 @@ export class SheetsService {
       items: data.items,
       allSummary: summaryStr,
       company: targetCompany,
+
+      // Creator Tracking
+      createdByName: data.user?.name || data.assignedPerson || 'Sales Executive',
+      createdByEmail: data.user?.email || '',
+      createdByRole: data.user?.role || 'SALES',
+      createdByIp: data.ip || 'Recorded',
+      createdAt: new Date().toISOString(),
+
+      version: 1,
+      versionHistory: [],
     };
     FirestoreService.syncRecord('enquiries', resultEnquiry.id, resultEnquiry).catch(() => {});
     return resultEnquiry;
+  }
+
+  public static async updateEnquiry(
+    id: string,
+    data: {
+      customer?: string;
+      contactPerson?: string;
+      assignedPerson?: string;
+      city?: string;
+      state?: string;
+      phone?: string;
+      email?: string;
+      status?: string;
+      remarks?: string;
+      items: DocumentItem[];
+      changeNote?: string;
+    },
+    user: UserProfile,
+    ip: string,
+    userAgent: string
+  ): Promise<Enquiry> {
+    await this.init();
+    const enquiries = await this.getEnquiries();
+    const existing = enquiries.find((e) => e.id.toLowerCase() === id.toLowerCase());
+    if (!existing) throw new Error(`Enquiry ${id} not found.`);
+
+    if (!data.items || data.items.length === 0) {
+      throw new Error('At least one item is required.');
+    }
+
+    // Validate positive quantities
+    for (const it of data.items) {
+      if (!it.description.trim()) throw new Error('Item description cannot be empty.');
+      if (!it.qty || it.qty <= 0) throw new Error(`Invalid quantity for item "${it.description}". Must be > 0.`);
+    }
+
+    const currentVersion = existing.version || 1;
+    const prevSnapshot: DocumentVersionSnapshot = {
+      version: currentVersion,
+      timestamp: existing.lastModifiedAt || existing.createdAt || existing.date,
+      modifiedBy: {
+        name: existing.lastModifiedByName || existing.createdByName || existing.assignedPerson || 'Initial Author',
+        email: existing.lastModifiedByEmail || existing.createdByEmail || '',
+        role: existing.lastModifiedByRole || existing.createdByRole || 'SALES',
+        ip: existing.lastModifiedByIp || existing.createdByIp || '127.0.0.1',
+      },
+      changeNote: existing.lastChangeNote || (currentVersion === 1 ? 'Initial Generated Record' : `Revision ${currentVersion}`),
+      items: existing.items,
+      totals: {
+        subTotal: existing.items.reduce((sum, it) => sum + (it.amount || ((it.unitPrice || 0) * (it.qty || 1))), 0),
+        gstAmount: Math.round(existing.items.reduce((sum, it) => sum + (it.amount || ((it.unitPrice || 0) * (it.qty || 1))), 0) * 0.18 * 100) / 100,
+        roundOff: 0,
+        totalAmount: Math.round(existing.items.reduce((sum, it) => sum + (it.amount || ((it.unitPrice || 0) * (it.qty || 1))), 0) * 1.18),
+      },
+    };
+
+    const existingHistory = existing.versionHistory || [];
+    const newHistory = [...existingHistory, prevSnapshot].slice(-2);
+    const newVersion = currentVersion + 1;
+    const nowIso = new Date().toISOString();
+    const updatedCustomer = data.customer || existing.customer;
+    const updatedStatus = data.status || existing.status;
+    const updatedContact = data.contactPerson !== undefined ? data.contactPerson : existing.contactPerson;
+    const updatedAssigned = data.assignedPerson !== undefined ? data.assignedPerson : existing.assignedPerson;
+    const updatedCity = data.city !== undefined ? data.city : existing.city;
+    const updatedState = data.state !== undefined ? data.state : existing.state;
+    const updatedPhone = data.phone !== undefined ? data.phone : existing.phone;
+    const updatedEmail = data.email !== undefined ? data.email : existing.email;
+    const updatedRemarks = data.remarks !== undefined ? data.remarks : existing.remarks;
+    const summaryStr = data.items.map((it) => `${it.description.trim()} | Qty: ${it.qty}${it.unitPrice ? ` | Rate: ${it.unitPrice}` : ''}${it.hsn ? ` | HSN: ${it.hsn}` : ''}`).join(' ; ');
+
+    const updatedEnquiry: Enquiry = {
+      ...existing,
+      customer: updatedCustomer,
+      status: updatedStatus,
+      contactPerson: updatedContact,
+      assignedPerson: updatedAssigned,
+      city: updatedCity,
+      state: updatedState,
+      phone: updatedPhone,
+      email: updatedEmail,
+      remarks: updatedRemarks,
+      items: data.items,
+      allSummary: summaryStr,
+      version: newVersion,
+      versionHistory: newHistory,
+      lastModifiedAt: nowIso,
+      lastModifiedByName: user.name,
+      lastModifiedByEmail: user.email,
+      lastModifiedByRole: user.role,
+      lastModifiedByIp: ip,
+      lastChangeNote: data.changeNote || `Updated enquiry configuration (v${newVersion})`,
+    };
+
+    // Update Google Sheet ENQUIRIES row
+    const sheet = this.workbook!.getWorksheet('ENQUIRIES');
+    if (sheet) {
+      sheet.eachRow((row, rowNumber) => {
+        if (rowNumber === 1) return;
+        if (clean(row.getCell(1).value).toLowerCase() === id.toLowerCase()) {
+          row.getCell(3).value = updatedCustomer;
+          row.getCell(4).value = updatedAssigned || '';
+          row.getCell(5).value = updatedCity || '';
+          row.getCell(6).value = updatedState || '';
+          row.getCell(7).value = updatedContact || '';
+          row.getCell(8).value = updatedPhone || '';
+          row.getCell(9).value = updatedEmail || '';
+          row.getCell(10).value = updatedStatus;
+          row.getCell(11).value = updatedRemarks || '';
+          row.getCell(12).value = summaryStr;
+
+          for (let i = 0; i < 20; i++) {
+            const descCol = 13 + i * 7;
+            const qtyCol = 14 + i * 7;
+            const priceCol = 15 + i * 7;
+            const amtCol = 16 + i * 7;
+            if (i < data.items.length) {
+              row.getCell(descCol).value = data.items[i].description.trim();
+              row.getCell(qtyCol).value = data.items[i].qty;
+              row.getCell(priceCol).value = data.items[i].unitPrice || '';
+              row.getCell(amtCol).value = data.items[i].amount || '';
+            } else {
+              row.getCell(descCol).value = '';
+              row.getCell(qtyCol).value = '';
+              row.getCell(priceCol).value = '';
+              row.getCell(amtCol).value = '';
+            }
+          }
+          row.commit();
+        }
+      });
+    }
+
+    // Update ENQUIRY_ITEMS sheet
+    const itemsSheet = this.workbook!.getWorksheet('ENQUIRY_ITEMS');
+    if (itemsSheet) {
+      const rowsToRemove: number[] = [];
+      itemsSheet.eachRow((r, rNum) => {
+        if (rNum === 1) return;
+        if (clean(r.getCell(16).value).toLowerCase() === id.toLowerCase() || clean(r.getCell(3).value).toLowerCase() === id.toLowerCase()) {
+          rowsToRemove.push(rNum);
+        }
+      });
+      rowsToRemove.reverse().forEach((rNum) => itemsSheet.spliceRows(rNum, 1));
+
+      data.items.forEach((it, idx) => {
+        const itemRow = itemsSheet.addRow([
+          idx + 1,
+          existing.date,
+          id,
+          updatedCustomer,
+          updatedCity || '',
+          updatedState || '',
+          updatedContact || '',
+          updatedPhone || '',
+          updatedEmail || '',
+          it.description.trim(),
+          it.qty,
+          it.unitPrice || '',
+          '', // Availability
+          updatedStatus,
+          '', // Remarks
+          id, // Document ID
+          idx + 1, // Line No
+          it.unitPrice || '',
+          '', // Payment Terms
+          it.amount || (it.qty * (it.unitPrice || 0)) || '',
+          id, // Source Group ID
+        ]);
+        itemRow.commit();
+      });
+    }
+
+    await this.saveWorkbook();
+
+    // Persist in Firestore
+    await FirestoreService.syncRecord('enquiries', updatedEnquiry.id, updatedEnquiry);
+
+    // Record audit edit
+    AuditService.recordEdit({
+      user,
+      ip,
+      action: 'UPDATE',
+      entityType: 'ENQUIRY',
+      entityId: id,
+      details: `Updated Enquiry configuration (v${newVersion}) - Note: ${updatedEnquiry.lastChangeNote}`,
+      userAgent,
+    }).catch(() => {});
+
+    return updatedEnquiry;
   }
 
   // ==========================================
@@ -1437,7 +1676,7 @@ export class SheetsService {
   public static async updateQuotation(
     id: string,
     data: { items: DocumentItem[]; remarks?: string; changeNote?: string },
-    user: { name: string; email: string; role: string },
+    user: UserProfile,
     ip: string,
     userAgent: string
   ): Promise<Quotation> {
@@ -1569,7 +1808,7 @@ export class SheetsService {
   public static async updatePI(
     id: string,
     data: { items: DocumentItem[]; remarks?: string; changeNote?: string },
-    user: { name: string; email: string; role: string },
+    user: UserProfile,
     ip: string,
     userAgent: string
   ): Promise<ProformaInvoice> {

@@ -39,6 +39,9 @@ enquiryRouter.post('/', authMiddleware, requireRole(['ADMIN', 'SALES']), async (
       return res.status(400).json({ error: 'At least one item is required.' });
     }
 
+    const ip = AuditService.getClientIp(req);
+    const userAgent = req.headers['user-agent'] || 'Unknown Device';
+
     const enquiry = await SheetsService.saveEnquiry({
       customer,
       contactPerson,
@@ -52,10 +55,10 @@ enquiryRouter.post('/', authMiddleware, requireRole(['ADMIN', 'SALES']), async (
       remarks,
       items,
       company,
+      user: req.user!,
+      ip,
     });
 
-    const ip = AuditService.getClientIp(req);
-    const userAgent = req.headers['user-agent'] || 'Unknown Device';
     AuditService.recordEdit({
       user: req.user!,
       ip,
@@ -74,25 +77,50 @@ enquiryRouter.post('/', authMiddleware, requireRole(['ADMIN', 'SALES']), async (
 
 enquiryRouter.put('/:id', authMiddleware, requireRole(['ADMIN', 'SALES']), async (req: AuthenticatedRequest, res: Response) => {
   try {
-    const enquiry = await SheetsService.saveEnquiry({
-      id: req.params.id,
-      ...req.body,
-    });
-
     const ip = AuditService.getClientIp(req);
     const userAgent = req.headers['user-agent'] || 'Unknown Device';
-    AuditService.recordEdit({
-      user: req.user!,
-      ip,
-      action: 'UPDATE',
-      entityType: 'ENQUIRY',
-      entityId: enquiry.id,
-      details: `Updated Enquiry for ${enquiry.customer}`,
-      userAgent,
-    }).catch(() => {});
 
-    res.json({ enquiry, message: `Enquiry ${enquiry.id} updated successfully.` });
+    const enquiry = await SheetsService.updateEnquiry(
+      req.params.id,
+      req.body,
+      req.user!,
+      ip,
+      userAgent
+    );
+
+    res.json({ enquiry, message: `Enquiry ${enquiry.id} updated successfully to v${enquiry.version || 2}.` });
   } catch (err: any) {
     res.status(400).json({ error: err.message || 'Failed to update enquiry.' });
+  }
+});
+
+enquiryRouter.get('/:id/history', authMiddleware, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const enquiry = await SheetsService.getEnquiryById(req.params.id);
+    if (!enquiry) {
+      return res.status(404).json({ error: 'Enquiry not found.' });
+    }
+    res.json({
+      id: enquiry.id,
+      currentVersion: enquiry.version || 1,
+      createdBy: {
+        name: enquiry.createdByName || enquiry.assignedPerson || 'Sales Executive',
+        email: enquiry.createdByEmail || '',
+        role: enquiry.createdByRole || 'SALES',
+        ip: enquiry.createdByIp || 'Recorded',
+        at: enquiry.createdAt || enquiry.date,
+      },
+      lastModified: {
+        name: enquiry.lastModifiedByName,
+        email: enquiry.lastModifiedByEmail,
+        role: enquiry.lastModifiedByRole,
+        ip: enquiry.lastModifiedByIp,
+        at: enquiry.lastModifiedAt,
+        note: enquiry.lastChangeNote,
+      },
+      versionHistory: enquiry.versionHistory || [],
+    });
+  } catch (err: any) {
+    res.status(500).json({ error: err.message || 'Failed to fetch enquiry version history.' });
   }
 });
