@@ -5,8 +5,7 @@ import { useSearchParams } from 'next/navigation';
 import { FileText, Search, Plus, Download, AlertCircle, CheckCircle, ExternalLink, Printer, Edit, History } from 'lucide-react';
 import { Header } from '../../components/layout/Header';
 import { CompanyTabs } from '../../components/common/CompanyTabs';
-import { DocumentEditModal } from '../../components/documents/DocumentEditModal';
-import { DocumentHistoryModal } from '../../components/documents/DocumentHistoryModal';
+import { DocumentModal, DocumentModalTab } from '../../components/documents/DocumentModal';
 import { apiRequest } from '../../lib/api';
 import { Quotation, Enquiry, CompanyEntity } from '../../types';
 import { useAuth } from '../../lib/auth-context';
@@ -33,11 +32,18 @@ function QuotationsContent() {
   const [successMsg, setSuccessMsg] = useState('');
 
   // Edit & Version History Modal State
-  const [editingQuotation, setEditingQuotation] = useState<Quotation | null>(null);
-  const [historyQuotation, setHistoryQuotation] = useState<Quotation | null>(null);
+  const [selectedQuotation, setSelectedQuotation] = useState<Quotation | null>(null);
+  const [modalTab, setModalTab] = useState<DocumentModalTab>('edit');
+
+  const handleOpenQuotation = (q: Quotation, tab: DocumentModalTab = 'edit') => {
+    setSelectedQuotation(q);
+    setModalTab(tab);
+  };
 
   const handleQuotationUpdated = (updated: Quotation) => {
     setQuotations((prev) => prev.map((q) => (q.id === updated.id ? updated : q)));
+    setAllQuotations((prev) => prev.map((q) => (q.id === updated.id ? updated : q)));
+    setSelectedQuotation(updated);
     setSuccessMsg(`Quotation ${updated.id} successfully updated to v${updated.version || 2}.`);
     setTimeout(() => setSuccessMsg(''), 5000);
   };
@@ -225,14 +231,23 @@ function QuotationsContent() {
                     return (
                       <tr key={q.id} className="hover:bg-slate-50 transition-colors">
                         <td className={`px-4 py-3 font-mono font-bold ${isPanels ? 'text-indigo-600' : 'text-orange-600'}`}>
-                          <div className="flex items-center gap-1.5">
-                            <span>{q.id}</span>
-                            {q.version && q.version > 1 && (
+                          <button
+                            type="button"
+                            onClick={() => handleOpenQuotation(q, 'edit')}
+                            className="flex items-center gap-1.5 text-left group hover:underline focus:outline-none cursor-pointer"
+                            title="Click quotation to edit pricing, manage items, and view version history"
+                          >
+                            <span className="group-hover:opacity-80 underline decoration-dotted underline-offset-2">{q.id}</span>
+                            {q.version && q.version > 1 ? (
                               <span className="px-1.5 py-0.5 rounded text-[10px] font-black bg-slate-100 text-slate-700 border border-slate-300">
                                 v{q.version}
                               </span>
+                            ) : (
+                              <span className="px-1 py-0.2 rounded text-[9px] font-medium text-slate-400 group-hover:text-slate-600">
+                                v1
+                              </span>
                             )}
-                          </div>
+                          </button>
                         </td>
                         <td className="px-4 py-3">
                           <span
@@ -262,7 +277,7 @@ function QuotationsContent() {
                         <td className="px-4 py-3 text-right space-x-1.5 whitespace-nowrap">
                           <button
                             type="button"
-                            onClick={() => setEditingQuotation(q)}
+                            onClick={() => handleOpenQuotation(q, 'edit')}
                             className="inline-flex items-center gap-1 px-2.5 py-1.5 bg-white hover:bg-slate-50 text-slate-700 border border-slate-300 rounded text-xs font-semibold transition-colors shadow-sm"
                             title="Update item prices or add new items"
                           >
@@ -271,7 +286,7 @@ function QuotationsContent() {
                           </button>
                           <button
                             type="button"
-                            onClick={() => setHistoryQuotation(q)}
+                            onClick={() => handleOpenQuotation(q, 'history')}
                             className={`inline-flex items-center gap-1 px-2 py-1.5 rounded text-xs font-medium border transition-colors ${
                               q.versionHistory && q.versionHistory.length > 0
                                 ? 'bg-amber-50 hover:bg-amber-100 text-amber-800 border-amber-300'
@@ -373,42 +388,15 @@ function QuotationsContent() {
           </div>
         )}
 
-        {/* Edit Pricing & Items Modal */}
-        {editingQuotation && (
-          <DocumentEditModal
-            isOpen={true}
-            onClose={() => setEditingQuotation(null)}
+        {/* Unified Tabbed Modal: Edit Pricing, Version History, Live Preview */}
+        {selectedQuotation && (
+          <DocumentModal
+            isOpen={!!selectedQuotation}
+            onClose={() => setSelectedQuotation(null)}
+            documentType="QUOTATION"
+            document={selectedQuotation}
+            initialTab={modalTab}
             onSaved={handleQuotationUpdated}
-            documentType="QUOTATION"
-            documentId={editingQuotation.id}
-            currentVersion={editingQuotation.version || 1}
-            customer={editingQuotation.customer}
-            initialItems={editingQuotation.items || []}
-            initialRemarks={editingQuotation.remarks}
-            company={editingQuotation.company}
-          />
-        )}
-
-        {/* Version History Modal */}
-        {historyQuotation && (
-          <DocumentHistoryModal
-            isOpen={true}
-            onClose={() => setHistoryQuotation(null)}
-            documentType="QUOTATION"
-            documentId={historyQuotation.id}
-            customer={historyQuotation.customer}
-            company={historyQuotation.company}
-            currentVersion={historyQuotation.version || 1}
-            currentItems={historyQuotation.items || []}
-            lastModified={{
-              by: historyQuotation.lastModifiedByName,
-              email: historyQuotation.lastModifiedByEmail,
-              role: historyQuotation.lastModifiedByRole,
-              ip: historyQuotation.lastModifiedByIp,
-              at: historyQuotation.lastModifiedAt,
-              note: historyQuotation.lastChangeNote,
-            }}
-            versionHistory={historyQuotation.versionHistory || []}
           />
         )}
       </main>

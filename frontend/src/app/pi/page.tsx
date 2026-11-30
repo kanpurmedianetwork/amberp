@@ -5,8 +5,7 @@ import { useSearchParams } from 'next/navigation';
 import { Receipt, Search, Plus, Download, AlertCircle, CheckCircle, Printer, Edit, History } from 'lucide-react';
 import { Header } from '../../components/layout/Header';
 import { CompanyTabs } from '../../components/common/CompanyTabs';
-import { DocumentEditModal } from '../../components/documents/DocumentEditModal';
-import { DocumentHistoryModal } from '../../components/documents/DocumentHistoryModal';
+import { DocumentModal, DocumentModalTab } from '../../components/documents/DocumentModal';
 import { apiRequest } from '../../lib/api';
 import { ProformaInvoice, Order, CompanyEntity } from '../../types';
 import { useAuth } from '../../lib/auth-context';
@@ -33,11 +32,18 @@ function PIContent() {
   const [successMsg, setSuccessMsg] = useState('');
 
   // Edit & Version History Modal State
-  const [editingPI, setEditingPI] = useState<ProformaInvoice | null>(null);
-  const [historyPI, setHistoryPI] = useState<ProformaInvoice | null>(null);
+  const [selectedPI, setSelectedPI] = useState<ProformaInvoice | null>(null);
+  const [modalTab, setModalTab] = useState<DocumentModalTab>('edit');
+
+  const handleOpenPI = (pi: ProformaInvoice, tab: DocumentModalTab = 'edit') => {
+    setSelectedPI(pi);
+    setModalTab(tab);
+  };
 
   const handlePIUpdated = (updated: ProformaInvoice) => {
     setPis((prev) => prev.map((p) => (p.id === updated.id ? updated : p)));
+    setAllPIs((prev) => prev.map((p) => (p.id === updated.id ? updated : p)));
+    setSelectedPI(updated);
     setSuccessMsg(`Proforma Invoice ${updated.id} successfully updated to v${updated.version || 2}.`);
     setTimeout(() => setSuccessMsg(''), 5000);
   };
@@ -225,14 +231,23 @@ function PIContent() {
                     return (
                       <tr key={pi.id} className="hover:bg-slate-50 transition-colors">
                         <td className={`px-4 py-3 font-mono font-bold ${isPanels ? 'text-indigo-600' : 'text-emerald-700'}`}>
-                          <div className="flex items-center gap-1.5">
-                            <span>{pi.id}</span>
-                            {pi.version && pi.version > 1 && (
+                          <button
+                            type="button"
+                            onClick={() => handleOpenPI(pi, 'edit')}
+                            className="flex items-center gap-1.5 text-left group hover:underline focus:outline-none cursor-pointer"
+                            title="Click PI to edit pricing, manage items, and view version history"
+                          >
+                            <span className="group-hover:opacity-80 underline decoration-dotted underline-offset-2">{pi.id}</span>
+                            {pi.version && pi.version > 1 ? (
                               <span className="px-1.5 py-0.5 rounded text-[10px] font-black bg-slate-100 text-slate-700 border border-slate-300">
                                 v{pi.version}
                               </span>
+                            ) : (
+                              <span className="px-1 py-0.2 rounded text-[9px] font-medium text-slate-400 group-hover:text-slate-600">
+                                v1
+                              </span>
                             )}
-                          </div>
+                          </button>
                         </td>
                         <td className="px-4 py-3">
                           <span
@@ -262,7 +277,7 @@ function PIContent() {
                         <td className="px-4 py-3 text-right space-x-1.5 whitespace-nowrap">
                           <button
                             type="button"
-                            onClick={() => setEditingPI(pi)}
+                            onClick={() => handleOpenPI(pi, 'edit')}
                             className="inline-flex items-center gap-1 px-2.5 py-1.5 bg-white hover:bg-slate-50 text-slate-700 border border-slate-300 rounded text-xs font-semibold transition-colors shadow-sm"
                             title="Update item prices or add new items"
                           >
@@ -271,7 +286,7 @@ function PIContent() {
                           </button>
                           <button
                             type="button"
-                            onClick={() => setHistoryPI(pi)}
+                            onClick={() => handleOpenPI(pi, 'history')}
                             className={`inline-flex items-center gap-1 px-2 py-1.5 rounded text-xs font-medium border transition-colors ${
                               pi.versionHistory && pi.versionHistory.length > 0
                                 ? 'bg-amber-50 hover:bg-amber-100 text-amber-800 border-amber-300'
@@ -372,42 +387,15 @@ function PIContent() {
           </div>
         )}
 
-        {/* Edit Pricing & Items Modal */}
-        {editingPI && (
-          <DocumentEditModal
-            isOpen={true}
-            onClose={() => setEditingPI(null)}
+        {/* Unified Tabbed Modal: Edit Pricing, Version History, Live Preview */}
+        {selectedPI && (
+          <DocumentModal
+            isOpen={!!selectedPI}
+            onClose={() => setSelectedPI(null)}
+            documentType="PI"
+            document={selectedPI}
+            initialTab={modalTab}
             onSaved={handlePIUpdated}
-            documentType="PI"
-            documentId={editingPI.id}
-            currentVersion={editingPI.version || 1}
-            customer={editingPI.customer}
-            initialItems={editingPI.items || []}
-            initialRemarks={editingPI.remarks}
-            company={editingPI.company}
-          />
-        )}
-
-        {/* Version History Modal */}
-        {historyPI && (
-          <DocumentHistoryModal
-            isOpen={true}
-            onClose={() => setHistoryPI(null)}
-            documentType="PI"
-            documentId={historyPI.id}
-            customer={historyPI.customer}
-            company={historyPI.company}
-            currentVersion={historyPI.version || 1}
-            currentItems={historyPI.items || []}
-            lastModified={{
-              by: historyPI.lastModifiedByName,
-              email: historyPI.lastModifiedByEmail,
-              role: historyPI.lastModifiedByRole,
-              ip: historyPI.lastModifiedByIp,
-              at: historyPI.lastModifiedAt,
-              note: historyPI.lastChangeNote,
-            }}
-            versionHistory={historyPI.versionHistory || []}
           />
         )}
       </main>
