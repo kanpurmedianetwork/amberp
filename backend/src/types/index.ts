@@ -1,4 +1,33 @@
 export type UserRole = 'ADMIN' | 'SALES' | 'OPERATIONS' | 'VIEWER';
+export type CompanyEntity = 'AMBICA_ENGINEERS' | 'AMBICA_PANELS';
+
+export interface CompanyProfile {
+  id: CompanyEntity;
+  shortName: string;
+  fullName: string;
+  brandTitle: string;
+  tagLine: string;
+  email: string;
+  phone: string;
+  address: string;
+  gstin: string;
+  cin?: string;
+  contactPerson: string;
+  prefixes: {
+    enquiry: string;
+    quotation: string;
+    order: string;
+    pi: string;
+  };
+  themeColor: 'orange' | 'indigo';
+  monogram: string;
+  bankDetails: {
+    bank: string;
+    accountNo: string;
+    ifsc: string;
+    branch: string;
+  };
+}
 
 export interface UserProfile {
   email: string;
@@ -20,6 +49,7 @@ export interface Customer {
   firstActivity?: string;
   latestActivity?: string;
   notes?: string;
+  company?: CompanyEntity;
 }
 
 export interface Product {
@@ -30,6 +60,7 @@ export interface Product {
   oldPrice?: number;
   notes?: string;
   active: boolean;
+  company?: CompanyEntity;
 }
 
 export interface DocumentItem {
@@ -55,10 +86,11 @@ export interface Enquiry {
   remarks?: string;
   items: DocumentItem[];
   allSummary?: string;
+  company?: CompanyEntity;
 }
 
 export interface Order {
-  id: string; // Document ID / Order No, e.g. AE/26-27/O180
+  id: string; // Document ID / Order No, e.g. AE/26-27/O180 or AP/26-27/O101
   orderId?: string;
   sourceEnquiryId: string; // ENR-XXXXXX
   date: string;
@@ -76,10 +108,11 @@ export interface Order {
   remarks?: string;
   items: DocumentItem[];
   allSummary?: string;
+  company?: CompanyEntity;
 }
 
 export interface Quotation {
-  id: string; // e.g. AELPL/26-27/188
+  id: string; // e.g. AELPL/26-27/188 or APIPL/26-27/101
   date: string;
   customer: string;
   sourceEnquiryId: string; // ENR-XXXXXX
@@ -97,13 +130,14 @@ export interface Quotation {
   sheetFileId?: string;
   sheetUrl?: string;
   pdfUrl?: string;
+  company?: CompanyEntity;
 }
 
 export interface ProformaInvoice {
-  id: string; // e.g. AELPL/26-27/188
+  id: string; // e.g. AELPL/26-27/188 or APIPL/26-27/101
   date: string;
   customer: string;
-  sourceOrderId: string; // AE/26-27/OXXX
+  sourceOrderId: string; // AE/26-27/OXXX or AP/26-27/OXXX
   assignedPerson?: string;
   city?: string;
   state?: string;
@@ -121,6 +155,7 @@ export interface ProformaInvoice {
   sheetFileId?: string;
   sheetUrl?: string;
   pdfUrl?: string;
+  company?: CompanyEntity;
 }
 
 export interface DocLogEntry {
@@ -132,6 +167,7 @@ export interface DocLogEntry {
   sheetFileId: string;
   sheetUrl: string;
   pdfUrl: string;
+  company?: CompanyEntity;
 }
 
 export interface DashboardStats {
@@ -159,6 +195,7 @@ export interface ExportLogEntry {
   recordsCount: number;
   fileSize: string;
   userAgent: string;
+  company?: CompanyEntity;
 }
 
 export interface LoginLogEntry {
@@ -172,6 +209,7 @@ export interface LoginLogEntry {
   ipChanged: boolean;
   userAgent: string;
   status: 'SUCCESS' | 'FAILED' | 'BLOCKED';
+  company?: CompanyEntity;
 }
 
 export interface EditLogEntry {
@@ -186,6 +224,7 @@ export interface EditLogEntry {
   entityId: string;
   details: string;
   userAgent: string;
+  company?: CompanyEntity;
 }
 
 export interface AuditStats {

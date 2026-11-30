@@ -9,7 +9,8 @@ export const quotationRouter = Router();
 quotationRouter.get('/', authMiddleware, async (req: AuthenticatedRequest, res: Response) => {
   try {
     const search = req.query.search as string | undefined;
-    const quotations = await SheetsService.getQuotations(search);
+    const company = req.query.company as any;
+    const quotations = await SheetsService.getQuotations(search, company);
     res.json({ quotations });
   } catch (err: any) {
     res.status(500).json({ error: err.message || 'Failed to fetch quotations.' });

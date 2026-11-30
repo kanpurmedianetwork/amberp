@@ -12,7 +12,8 @@ documentRouter.get('/history', authMiddleware, async (req: AuthenticatedRequest,
   try {
     const search = req.query.search as string | undefined;
     const type = req.query.type as string | undefined;
-    const entries = await SheetsService.getDocLog(search, type);
+    const company = req.query.company as any;
+    const entries = await SheetsService.getDocLog(search, type, company);
     res.json({ documents: entries });
   } catch (err: any) {
     res.status(500).json({ error: err.message || 'Failed to fetch document history.' });

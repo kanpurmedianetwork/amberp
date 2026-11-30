@@ -1,7 +1,7 @@
 import path from 'path';
 import fs from 'fs';
 import dotenv from 'dotenv';
-import { UserRole } from '../types';
+import { UserRole, CompanyEntity, CompanyProfile } from '../types';
 
 dotenv.config();
 
@@ -74,6 +74,82 @@ if (!detectedSaEmail || !detectedSaKey) {
   }
 }
 
+export const companyProfiles: Record<CompanyEntity, CompanyProfile> = {
+  AMBICA_ENGINEERS: {
+    id: 'AMBICA_ENGINEERS',
+    shortName: 'Ambica Engineers',
+    fullName: 'AMBICA ENGINEERS & LUBRICANTS LTD.',
+    brandTitle: 'Ambica Engineers & Lubricants',
+    tagLine: 'Industrial Lubricants, Press Pads & Heavy Machinery Spares',
+    email: 'info@ambicaengineers.in',
+    phone: '+91 120 3611801 / +91 76000 25020',
+    address: '5th Floor, Sovereign Corporate Tower, Plot No.: A-143, Sector - 136, Noida - 201304, Uttar Pradesh, India',
+    gstin: '09AAUCA6324J1Z6',
+    contactPerson: 'Mohit AbhayRaj Chhajer',
+    prefixes: {
+      enquiry: 'ENR-',
+      quotation: 'AELPL/26-27/',
+      order: 'AE/26-27/O',
+      pi: 'AELPL/26-27/',
+    },
+    themeColor: 'orange',
+    monogram: 'AE',
+    bankDetails: {
+      bank: 'HDFC Bank Ltd',
+      accountNo: '50200066235641',
+      ifsc: 'HDFC0004456',
+      branch: 'Bahubali Enclave, Delhi',
+    },
+  },
+  AMBICA_PANELS: {
+    id: 'AMBICA_PANELS',
+    shortName: 'Ambica Panels',
+    fullName: 'AMBICA PANELS (INDIA) PVT. LTD.',
+    brandTitle: 'Ambica Panels',
+    tagLine: 'Decorative Surfaces, Press Plates & Architectural Panel Solutions',
+    email: 'info@ambicapanels.com',
+    phone: '+91 120 3611801 / +91 76000 25020',
+    address: '5th Floor, Sovereign Corporate Tower, Plot No.: A-143, Sector - 136, Noida - 201304, Uttar Pradesh, India',
+    gstin: '09AAUCA6324J1Z6',
+    cin: 'U52520UP2022PTC172651',
+    contactPerson: 'Mohit AbhayRaj Chhajer',
+    prefixes: {
+      enquiry: 'ENR-AP-',
+      quotation: 'APIPL/26-27/',
+      order: 'AP/26-27/O',
+      pi: 'APIPL/26-27/',
+    },
+    themeColor: 'indigo',
+    monogram: 'AP',
+    bankDetails: {
+      bank: 'HDFC Bank Ltd',
+      accountNo: '50200066235641',
+      ifsc: 'HDFC0004456',
+      branch: 'Bahubali Enclave, Delhi',
+    },
+  },
+};
+
+export function resolveCompanyEntity(identifierOrCompany?: string): CompanyEntity {
+  if (!identifierOrCompany) return 'AMBICA_ENGINEERS';
+  const val = identifierOrCompany.trim().toUpperCase();
+  if (
+    val === 'AMBICA_PANELS' ||
+    val === 'PANELS' ||
+    val.includes('APIPL') ||
+    val.startsWith('AP/') ||
+    val.includes('ENR-AP')
+  ) {
+    return 'AMBICA_PANELS';
+  }
+  return 'AMBICA_ENGINEERS';
+}
+
+export function getCompanyProfile(identifierOrCompany?: string): CompanyProfile {
+  const entity = resolveCompanyEntity(identifierOrCompany);
+  return companyProfiles[entity];
+}
+
 export const config = {
   port: parseInt(process.env.PORT || '5000', 10),
   jwtSecret: process.env.JWT_SECRET || 'ambica-engineers-production-secret-key-2026',
@@ -100,6 +176,7 @@ export const config = {
   
   corsOrigin: process.env.CORS_ORIGIN || '*',
   authorizedUsers: parsedUsers,
+  companies: companyProfiles,
   
   prefixes: {
     enquiry: 'ENR-',

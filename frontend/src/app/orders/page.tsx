@@ -5,16 +5,21 @@ import { useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import { ShoppingCart, Search, Plus, Receipt, AlertCircle, CheckCircle, Truck } from 'lucide-react';
 import { Header } from '../../components/layout/Header';
+import { CompanyTabs } from '../../components/common/CompanyTabs';
 import { apiRequest } from '../../lib/api';
-import { Order, Enquiry } from '../../types';
+import { Order, Enquiry, CompanyEntity } from '../../types';
 import { useAuth } from '../../lib/auth-context';
+import { useCompany } from '../../lib/company-context';
 
 function OrdersContent() {
   const searchParams = useSearchParams();
   const convertEnquiryId = searchParams.get('convert');
   const { canConvertOrder, canGeneratePI } = useAuth();
+  const { activeCompany } = useCompany();
 
+  const [selectedCompany, setSelectedCompany] = useState<CompanyEntity | 'ALL'>(activeCompany);
   const [orders, setOrders] = useState<Order[]>([]);
+  const [allOrders, setAllOrders] = useState<Order[]>([]);
   const [enquiries, setEnquiries] = useState<Enquiry[]>([]);
   const [search, setSearch] = useState('');
   const [loading, setLoading] = useState(true);
@@ -28,11 +33,24 @@ function OrdersContent() {
   const [errorMsg, setErrorMsg] = useState('');
   const [successMsg, setSuccessMsg] = useState('');
 
+  // Sync tab selection with activeCompany
+  useEffect(() => {
+    setSelectedCompany(activeCompany);
+  }, [activeCompany]);
+
   const fetchOrders = async () => {
     setLoading(true);
     try {
-      const res = await apiRequest<{ orders: Order[] }>(`/orders${search ? `?search=${encodeURIComponent(search)}` : ''}`);
+      const params = new URLSearchParams();
+      if (search) params.append('search', search);
+      if (selectedCompany !== 'ALL') params.append('company', selectedCompany);
+
+      const res = await apiRequest<{ orders: Order[] }>(`/orders?${params.toString()}`);
       setOrders(res.orders);
+
+      if (selectedCompany === 'ALL' && !search) {
+        setAllOrders(res.orders);
+      }
     } catch (err: any) {
       setErrorMsg(err.message || 'Failed to load orders.');
     } finally {
@@ -42,11 +60,17 @@ function OrdersContent() {
 
   useEffect(() => {
     fetchOrders();
-    // Load open enquiries for conversion selector
+  }, [search, selectedCompany]);
+
+  useEffect(() => {
+    apiRequest<{ orders: Order[] }>('/orders')
+      .then((res) => setAllOrders(res.orders))
+      .catch(() => {});
+
     apiRequest<{ enquiries: Enquiry[] }>('/enquiries')
       .then((res) => setEnquiries(res.enquiries))
       .catch(() => {});
-  }, [search]);
+  }, []);
 
   useEffect(() => {
     if (convertEnquiryId) {
@@ -80,7 +104,12 @@ function OrdersContent() {
     }
   };
 
-  const selectedEnq = enquiries.find((e) => e.id.toLowerCase() === selectedEnquiryId.toLowerCase());
+  const countEngineers = allOrders.filter(
+    (o) => o.company === 'AMBICA_ENGINEERS' || (!o.company && !o.id.includes('AP/'))
+  ).length;
+  const countPanels = allOrders.filter(
+    (o) => o.company === 'AMBICA_PANELS' || o.id.includes('AP/')
+  ).length;
 
   return (
     <div>
@@ -90,6 +119,30 @@ function OrdersContent() {
       />
 
       <main className="p-6 space-y-6 max-w-7xl">
+        {/* Company Partitioning Tabs */}
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <CompanyTabs
+            selected={selectedCompany}
+            onChange={setSelectedCompany}
+            counts={{
+              ALL: allOrders.length,
+              AMBICA_ENGINEERS: countEngineers,
+              AMBICA_PANELS: countPanels,
+            }}
+          />
+
+          <div className="text-xs text-slate-500 font-medium">
+            Active Workspace:{' '}
+            <span className="font-bold text-slate-800">
+              {selectedCompany === 'ALL'
+                ? 'All Companies Consolidated'
+                : selectedCompany === 'AMBICA_PANELS'
+                ? 'Ambica Panels (India) Pvt. Ltd.'
+                : 'Ambica Engineers & Lubricants Ltd.'}
+            </span>
+          </div>
+        </div>
+
         {/* Controls Bar */}
         <div className="flex flex-col sm:flex-row items-center justify-between gap-4 bg-white p-4 rounded-lg border border-slate-200 shadow-sm">
           <div className="relative w-full sm:w-80">
@@ -140,6 +193,7 @@ function OrdersContent() {
               <thead className="bg-slate-50 text-slate-600 font-semibold border-b border-slate-200">
                 <tr>
                   <th className="px-4 py-3">Order ID</th>
+                  <th className="px-4 py-3">Entity</th>
                   <th className="px-4 py-3">Date</th>
                   <th className="px-4 py-3">Customer</th>
                   <th className="px-4 py-3">Source Enquiry</th>
@@ -152,62 +206,82 @@ function OrdersContent() {
               <tbody className="divide-y divide-slate-100">
                 {loading ? (
                   <tr>
-                    <td colSpan={8} className="px-4 py-8 text-center text-slate-400">
+                    <td colSpan={9} className="px-4 py-8 text-center text-slate-400">
                       Loading orders from ORDERS worksheet...
                     </td>
                   </tr>
                 ) : orders.length === 0 ? (
                   <tr>
-                    <td colSpan={8} className="px-4 py-8 text-center text-slate-400">
-                      No matching orders found.
+                    <td colSpan={9} className="px-4 py-8 text-center text-slate-400">
+                      No matching orders found for this view.
                     </td>
                   </tr>
                 ) : (
-                  orders.map((ord) => (
-                    <tr key={ord.id} className="hover:bg-slate-50 transition-colors">
-                      <td className="px-4 py-3 font-mono font-bold text-emerald-700">{ord.id}</td>
-                      <td className="px-4 py-3 text-slate-600 font-mono">{ord.date}</td>
-                      <td className="px-4 py-3 font-semibold text-slate-900">{ord.customer}</td>
-                      <td className="px-4 py-3 font-mono text-slate-600">
-                        {ord.sourceEnquiryId ? (
-                          <span className="bg-slate-100 px-1.5 py-0.5 rounded border border-slate-200">
-                            {ord.sourceEnquiryId}
-                          </span>
-                        ) : (
-                          '-'
-                        )}
-                      </td>
-                      <td className="px-4 py-3 text-slate-600">
-                        {ord.modeOfDispatch ? (
-                          <div>
-                            <span>{ord.modeOfDispatch}</span>
-                            {ord.docketNumber && <span className="font-mono text-[10px] text-slate-400 block">Dk: {ord.docketNumber}</span>}
-                          </div>
-                        ) : (
-                          '-'
-                        )}
-                      </td>
-                      <td className="px-4 py-3 text-slate-700 max-w-xs truncate" title={ord.allSummary}>
-                        {ord.allSummary || `${ord.items?.length || 0} item(s)`}
-                      </td>
-                      <td className="px-4 py-3">
-                        <span className="font-bold px-2 py-0.5 rounded text-[10px] uppercase bg-emerald-100 text-emerald-800">
-                          {ord.status || 'Open'}
-                        </span>
-                      </td>
-                      <td className="px-4 py-3 text-right">
-                        {canGeneratePI && (
-                          <Link
-                            href={`/pi?order=${ord.id}`}
-                            className="inline-flex items-center gap-1 px-2.5 py-1 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 rounded text-[11px] font-medium transition-colors"
+                  orders.map((ord) => {
+                    const isPanels = ord.company === 'AMBICA_PANELS' || ord.id.includes('AP/');
+                    return (
+                      <tr key={ord.id} className="hover:bg-slate-50 transition-colors">
+                        <td className={`px-4 py-3 font-mono font-bold ${isPanels ? 'text-indigo-600' : 'text-emerald-700'}`}>
+                          {ord.id}
+                        </td>
+                        <td className="px-4 py-3">
+                          <span
+                            className={`inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-extrabold uppercase border ${
+                              isPanels
+                                ? 'bg-indigo-50 text-indigo-700 border-indigo-200'
+                                : 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                            }`}
                           >
-                            <Receipt className="w-3 h-3" />
-                            <span>Generate PI</span>
-                          </Link>
-                        )}
-                      </td>
-                    </tr>
-                  ))
+                            {isPanels ? 'AP' : 'AE'}
+                          </span>
+                        </td>
+                        <td className="px-4 py-3 text-slate-600 font-mono">{ord.date}</td>
+                        <td className="px-4 py-3 font-semibold text-slate-900">{ord.customer}</td>
+                        <td className="px-4 py-3 font-mono text-slate-600">
+                          {ord.sourceEnquiryId ? (
+                            <span className="bg-slate-100 px-1.5 py-0.5 rounded border border-slate-200">
+                              {ord.sourceEnquiryId}
+                            </span>
+                          ) : (
+                            '-'
+                          )}
+                        </td>
+                        <td className="px-4 py-3 text-slate-600">
+                          {ord.modeOfDispatch ? (
+                            <div>
+                              <span>{ord.modeOfDispatch}</span>
+                              {ord.docketNumber && <span className="font-mono text-[10px] text-slate-400 block">Dk: {ord.docketNumber}</span>}
+                            </div>
+                          ) : (
+                            '-'
+                          )}
+                        </td>
+                        <td className="px-4 py-3 text-slate-700 max-w-xs truncate" title={ord.allSummary}>
+                          {ord.allSummary || `${ord.items?.length || 0} item(s)`}
+                        </td>
+                        <td className="px-4 py-3">
+                          <span className="font-bold px-2 py-0.5 rounded text-[10px] uppercase bg-emerald-100 text-emerald-800">
+                            {ord.status || 'Open'}
+                          </span>
+                        </td>
+                        <td className="px-4 py-3 text-right">
+                          {canGeneratePI && (
+                            <Link
+                              href={`/pi?order=${ord.id}`}
+                              className={`inline-flex items-center gap-1 px-2.5 py-1 rounded text-[11px] font-medium transition-colors border ${
+                                isPanels
+                                  ? 'bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border-indigo-200'
+                                  : 'bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border-emerald-200'
+                              }`}
+                            >
+                              <Receipt className="w-3 h-3" />
+                              <span>Generate PI</span>
+                            </Link>
+                          )}
+                        </td>
+                      </tr>
+                    );
+                  })
                 )}
               </tbody>
             </table>
@@ -237,41 +311,39 @@ function OrdersContent() {
                     <option value="">-- Choose an Enquiry --</option>
                     {enquiries.map((e) => (
                       <option key={e.id} value={e.id}>
-                        {e.id} — {e.customer} ({e.status})
+                        {e.id} — {e.customer} ({e.company === 'AMBICA_PANELS' ? 'Ambica Panels' : 'Ambica Engineers'})
                       </option>
                     ))}
                   </select>
                 </div>
-
-                {selectedEnq && (
-                  <div className="p-3 bg-slate-50 border border-slate-200 rounded space-y-1 text-slate-700">
-                    <div><b>Customer:</b> {selectedEnq.customer}</div>
-                    <div><b>Location:</b> {selectedEnq.city}, {selectedEnq.state}</div>
-                    <div><b>Items to transfer:</b> {selectedEnq.allSummary}</div>
-                  </div>
-                )}
 
                 <div className="grid grid-cols-2 gap-3">
                   <div>
                     <label className="block font-semibold text-slate-700 mb-1">Mode of Dispatch</label>
                     <input
                       type="text"
+                      placeholder="e.g. Transport, Courier, By Hand"
                       value={modeOfDispatch}
                       onChange={(e) => setModeOfDispatch(e.target.value)}
-                      placeholder="e.g. Transport / Porter / Courier"
-                      className="w-full px-3 py-1.5 border border-slate-300 rounded focus:ring-1 focus:ring-orange-500"
+                      className="w-full px-3 py-2 border border-slate-300 rounded focus:ring-1 focus:ring-orange-500"
                     />
                   </div>
                   <div>
-                    <label className="block font-semibold text-slate-700 mb-1">Docket / Bilty Number</label>
+                    <label className="block font-semibold text-slate-700 mb-1">Docket / LR Number</label>
                     <input
                       type="text"
+                      placeholder="e.g. VRL-982310"
                       value={docketNumber}
                       onChange={(e) => setDocketNumber(e.target.value)}
-                      placeholder="e.g. TR-998811"
-                      className="w-full px-3 py-1.5 border border-slate-300 rounded focus:ring-1 focus:ring-orange-500 font-mono"
+                      className="w-full px-3 py-2 border border-slate-300 rounded focus:ring-1 focus:ring-orange-500"
                     />
                   </div>
+                </div>
+
+                <div className="p-3 bg-slate-50 border border-slate-200 rounded text-slate-600 space-y-1">
+                  <div>* Automatically inherits entity from the source enquiry.</div>
+                  <div>* Allocates entity-specific order sequence (AE/26-27/O or AP/26-27/O).</div>
+                  <div>* Preserves complete audit trail with client IP address logging.</div>
                 </div>
 
                 <div className="flex items-center justify-end gap-2 pt-4 border-t border-slate-200">

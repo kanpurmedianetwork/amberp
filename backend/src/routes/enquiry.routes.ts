@@ -9,7 +9,8 @@ enquiryRouter.get('/', authMiddleware, async (req: AuthenticatedRequest, res: Re
   try {
     const search = req.query.search as string | undefined;
     const status = req.query.status as string | undefined;
-    const enquiries = await SheetsService.getEnquiries(search, status);
+    const company = req.query.company as any;
+    const enquiries = await SheetsService.getEnquiries(search, status, company);
     res.json({ enquiries });
   } catch (err: any) {
     res.status(500).json({ error: err.message || 'Failed to fetch enquiries.' });
@@ -30,7 +31,7 @@ enquiryRouter.get('/:id', authMiddleware, async (req: AuthenticatedRequest, res:
 
 enquiryRouter.post('/', authMiddleware, requireRole(['ADMIN', 'SALES']), async (req: AuthenticatedRequest, res: Response) => {
   try {
-    const { customer, contactPerson, assignedPerson, city, state, phone, email, reference, status, remarks, items } = req.body;
+    const { customer, contactPerson, assignedPerson, city, state, phone, email, reference, status, remarks, items, company } = req.body;
     if (!customer) {
       return res.status(400).json({ error: 'Customer is required.' });
     }
@@ -50,6 +51,7 @@ enquiryRouter.post('/', authMiddleware, requireRole(['ADMIN', 'SALES']), async (
       status: status || 'Open',
       remarks,
       items,
+      company,
     });
 
     const ip = AuditService.getClientIp(req);

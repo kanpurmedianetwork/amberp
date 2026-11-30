@@ -4,16 +4,21 @@ import React, { useEffect, useState, Suspense } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { FileText, Search, Plus, Download, AlertCircle, CheckCircle, ExternalLink, Printer } from 'lucide-react';
 import { Header } from '../../components/layout/Header';
+import { CompanyTabs } from '../../components/common/CompanyTabs';
 import { apiRequest } from '../../lib/api';
-import { Quotation, Enquiry } from '../../types';
+import { Quotation, Enquiry, CompanyEntity } from '../../types';
 import { useAuth } from '../../lib/auth-context';
+import { useCompany } from '../../lib/company-context';
 
 function QuotationsContent() {
   const searchParams = useSearchParams();
   const enqParam = searchParams.get('enquiry');
   const { canGenerateQuotation } = useAuth();
+  const { activeCompany } = useCompany();
 
+  const [selectedCompany, setSelectedCompany] = useState<CompanyEntity | 'ALL'>(activeCompany);
   const [quotations, setQuotations] = useState<Quotation[]>([]);
+  const [allQuotations, setAllQuotations] = useState<Quotation[]>([]);
   const [enquiries, setEnquiries] = useState<Enquiry[]>([]);
   const [search, setSearch] = useState('');
   const [loading, setLoading] = useState(true);
@@ -25,11 +30,24 @@ function QuotationsContent() {
   const [errorMsg, setErrorMsg] = useState('');
   const [successMsg, setSuccessMsg] = useState('');
 
+  // Sync tab selection with activeCompany
+  useEffect(() => {
+    setSelectedCompany(activeCompany);
+  }, [activeCompany]);
+
   const fetchQuotations = async () => {
     setLoading(true);
     try {
-      const res = await apiRequest<{ quotations: Quotation[] }>(`/quotations${search ? `?search=${encodeURIComponent(search)}` : ''}`);
+      const params = new URLSearchParams();
+      if (search) params.append('search', search);
+      if (selectedCompany !== 'ALL') params.append('company', selectedCompany);
+
+      const res = await apiRequest<{ quotations: Quotation[] }>(`/quotations?${params.toString()}`);
       setQuotations(res.quotations);
+
+      if (selectedCompany === 'ALL' && !search) {
+        setAllQuotations(res.quotations);
+      }
     } catch (err: any) {
       setErrorMsg(err.message || 'Failed to load quotations.');
     } finally {
@@ -39,10 +57,17 @@ function QuotationsContent() {
 
   useEffect(() => {
     fetchQuotations();
+  }, [search, selectedCompany]);
+
+  useEffect(() => {
+    apiRequest<{ quotations: Quotation[] }>('/quotations')
+      .then((res) => setAllQuotations(res.quotations))
+      .catch(() => {});
+
     apiRequest<{ enquiries: Enquiry[] }>('/enquiries')
       .then((res) => setEnquiries(res.enquiries))
       .catch(() => {});
-  }, [search]);
+  }, []);
 
   useEffect(() => {
     if (enqParam) {
@@ -72,6 +97,13 @@ function QuotationsContent() {
     }
   };
 
+  const countEngineers = allQuotations.filter(
+    (q) => q.company === 'AMBICA_ENGINEERS' || (!q.company && !q.id.includes('APIPL'))
+  ).length;
+  const countPanels = allQuotations.filter(
+    (q) => q.company === 'AMBICA_PANELS' || q.id.includes('APIPL')
+  ).length;
+
   return (
     <div>
       <Header
@@ -80,6 +112,30 @@ function QuotationsContent() {
       />
 
       <main className="p-6 space-y-6 max-w-7xl">
+        {/* Company Partitioning Tabs */}
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <CompanyTabs
+            selected={selectedCompany}
+            onChange={setSelectedCompany}
+            counts={{
+              ALL: allQuotations.length,
+              AMBICA_ENGINEERS: countEngineers,
+              AMBICA_PANELS: countPanels,
+            }}
+          />
+
+          <div className="text-xs text-slate-500 font-medium">
+            Active Workspace:{' '}
+            <span className="font-bold text-slate-800">
+              {selectedCompany === 'ALL'
+                ? 'All Companies Consolidated'
+                : selectedCompany === 'AMBICA_PANELS'
+                ? 'Ambica Panels (India) Pvt. Ltd.'
+                : 'Ambica Engineers & Lubricants Ltd.'}
+            </span>
+          </div>
+        </div>
+
         {/* Controls Bar */}
         <div className="flex flex-col sm:flex-row items-center justify-between gap-4 bg-white p-4 rounded-lg border border-slate-200 shadow-sm">
           <div className="relative w-full sm:w-80">
@@ -130,6 +186,7 @@ function QuotationsContent() {
               <thead className="bg-slate-50 text-slate-600 font-semibold border-b border-slate-200">
                 <tr>
                   <th className="px-4 py-3">Quotation No</th>
+                  <th className="px-4 py-3">Entity</th>
                   <th className="px-4 py-3">Date</th>
                   <th className="px-4 py-3">Customer</th>
                   <th className="px-4 py-3">Source Enquiry</th>
@@ -140,58 +197,78 @@ function QuotationsContent() {
               <tbody className="divide-y divide-slate-100">
                 {loading ? (
                   <tr>
-                    <td colSpan={6} className="px-4 py-8 text-center text-slate-400">
+                    <td colSpan={7} className="px-4 py-8 text-center text-slate-400">
                       Loading quotations...
                     </td>
                   </tr>
                 ) : quotations.length === 0 ? (
                   <tr>
-                    <td colSpan={6} className="px-4 py-8 text-center text-slate-400">
-                      No matching quotations found.
+                    <td colSpan={7} className="px-4 py-8 text-center text-slate-400">
+                      No matching quotations found for this view.
                     </td>
                   </tr>
                 ) : (
-                  quotations.map((q) => (
-                    <tr key={q.id} className="hover:bg-slate-50 transition-colors">
-                      <td className="px-4 py-3 font-mono font-bold text-orange-600">{q.id}</td>
-                      <td className="px-4 py-3 text-slate-600 font-mono">{q.date}</td>
-                      <td className="px-4 py-3 font-semibold text-slate-900">{q.customer}</td>
-                      <td className="px-4 py-3 font-mono text-slate-600">
-                        {q.sourceEnquiryId ? (
-                          <span className="bg-slate-100 px-1.5 py-0.5 rounded border border-slate-200">
-                            {q.sourceEnquiryId}
+                  quotations.map((q) => {
+                    const isPanels = q.company === 'AMBICA_PANELS' || q.id.includes('APIPL');
+                    return (
+                      <tr key={q.id} className="hover:bg-slate-50 transition-colors">
+                        <td className={`px-4 py-3 font-mono font-bold ${isPanels ? 'text-indigo-600' : 'text-orange-600'}`}>
+                          {q.id}
+                        </td>
+                        <td className="px-4 py-3">
+                          <span
+                            className={`inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-extrabold uppercase border ${
+                              isPanels
+                                ? 'bg-indigo-50 text-indigo-700 border-indigo-200'
+                                : 'bg-orange-50 text-orange-700 border-orange-200'
+                            }`}
+                          >
+                            {isPanels ? 'AP' : 'AE'}
                           </span>
-                        ) : (
-                          '-'
-                        )}
-                      </td>
-                      <td className="px-4 py-3 text-slate-700 max-w-xs truncate" title={q.allSummary}>
-                        {q.allSummary || `${q.items?.length || 0} item(s)`}
-                      </td>
-                      <td className="px-4 py-3 text-right space-x-2 whitespace-nowrap">
-                        <a
-                          href={q.pdfUrl || `/api/documents/view?type=quotation&id=${encodeURIComponent(q.id)}`}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-orange-50 hover:bg-orange-100 text-orange-700 border border-orange-200 rounded text-xs font-semibold shadow-sm transition-colors"
-                          title="Open, print, or save as PDF"
-                        >
-                          <Printer className="w-3.5 h-3.5 text-orange-600" />
-                          <span>View & Print</span>
-                        </a>
-                        <a
-                          href={q.sheetUrl || `/api/documents/excel?type=quotation&id=${encodeURIComponent(q.id)}`}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="inline-flex items-center gap-1 px-2.5 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-300 rounded text-xs font-medium transition-colors"
-                          title="Download Excel Worksheet"
-                        >
-                          <Download className="w-3.5 h-3.5 text-emerald-600" />
-                          <span>XLSX</span>
-                        </a>
-                      </td>
-                    </tr>
-                  ))
+                        </td>
+                        <td className="px-4 py-3 text-slate-600 font-mono">{q.date}</td>
+                        <td className="px-4 py-3 font-semibold text-slate-900">{q.customer}</td>
+                        <td className="px-4 py-3 font-mono text-slate-600">
+                          {q.sourceEnquiryId ? (
+                            <span className="bg-slate-100 px-1.5 py-0.5 rounded border border-slate-200">
+                              {q.sourceEnquiryId}
+                            </span>
+                          ) : (
+                            '-'
+                          )}
+                        </td>
+                        <td className="px-4 py-3 text-slate-700 max-w-xs truncate" title={q.allSummary}>
+                          {q.allSummary || `${q.items?.length || 0} item(s)`}
+                        </td>
+                        <td className="px-4 py-3 text-right space-x-2 whitespace-nowrap">
+                          <a
+                            href={q.pdfUrl || `/api/documents/view?type=quotation&id=${encodeURIComponent(q.id)}`}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded text-xs font-semibold shadow-sm transition-colors border ${
+                              isPanels
+                                ? 'bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border-indigo-200'
+                                : 'bg-orange-50 hover:bg-orange-100 text-orange-700 border-orange-200'
+                            }`}
+                            title="Open, print, or save as PDF"
+                          >
+                            <Printer className={`w-3.5 h-3.5 ${isPanels ? 'text-indigo-600' : 'text-orange-600'}`} />
+                            <span>View & Print</span>
+                          </a>
+                          <a
+                            href={q.sheetUrl || `/api/documents/excel?type=quotation&id=${encodeURIComponent(q.id)}`}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-1 px-2.5 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-300 rounded text-xs font-medium transition-colors"
+                            title="Download Excel Worksheet"
+                          >
+                            <Download className="w-3.5 h-3.5 text-emerald-600" />
+                            <span>XLSX</span>
+                          </a>
+                        </td>
+                      </tr>
+                    );
+                  })
                 )}
               </tbody>
             </table>
@@ -221,17 +298,17 @@ function QuotationsContent() {
                     <option value="">-- Choose an Enquiry --</option>
                     {enquiries.map((e) => (
                       <option key={e.id} value={e.id}>
-                        {e.id} — {e.customer} ({e.status})
+                        {e.id} — {e.customer} ({e.company === 'AMBICA_PANELS' ? 'Ambica Panels' : 'Ambica Engineers'})
                       </option>
                     ))}
                   </select>
                 </div>
 
                 <div className="p-3 bg-slate-50 border border-slate-200 rounded text-slate-600 space-y-1">
-                  <div>* Loads original template <code>quotaion format.xlsx</code>.</div>
-                  <div>* Populates strictly Item Description and Quantity.</div>
-                  <div>* Leaves rates, totals, and GST blank.</div>
-                  <div>* Produces editable XLSX and high-resolution PDF.</div>
+                  <div>* Loads entity-specific template and seller details.</div>
+                  <div>* Populates Item Description, HSN Code, and Quantity.</div>
+                  <div>* Applies rate lookups and 18% GST automatic calculations.</div>
+                  <div>* Produces editable XLSX and pixel-perfect letterhead PDF.</div>
                 </div>
 
                 <div className="flex items-center justify-end gap-2 pt-4 border-t border-slate-200">

@@ -6,7 +6,8 @@ export const dashboardRouter = Router();
 
 dashboardRouter.get('/', authMiddleware, async (req: AuthenticatedRequest, res: Response) => {
   try {
-    const stats = await SheetsService.getDashboardStats();
+    const company = req.query.company as any;
+    const stats = await SheetsService.getDashboardStats(company);
     res.json(stats);
   } catch (err: any) {
     res.status(500).json({ error: err.message || 'Failed to fetch dashboard metrics.' });

@@ -9,7 +9,8 @@ export const piRouter = Router();
 piRouter.get('/', authMiddleware, async (req: AuthenticatedRequest, res: Response) => {
   try {
     const search = req.query.search as string | undefined;
-    const pis = await SheetsService.getPIs(search);
+    const company = req.query.company as any;
+    const pis = await SheetsService.getPIs(search, company);
     res.json({ pis });
   } catch (err: any) {
     res.status(500).json({ error: err.message || 'Failed to fetch Proforma Invoices.' });

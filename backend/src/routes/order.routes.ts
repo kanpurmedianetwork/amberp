@@ -7,7 +7,8 @@ export const orderRouter = Router();
 orderRouter.get('/', authMiddleware, async (req: AuthenticatedRequest, res: Response) => {
   try {
     const search = req.query.search as string | undefined;
-    const orders = await SheetsService.getOrders(search);
+    const company = req.query.company as any;
+    const orders = await SheetsService.getOrders(search, company);
     res.json({ orders });
   } catch (err: any) {
     res.status(500).json({ error: err.message || 'Failed to fetch orders.' });

@@ -18,23 +18,34 @@ import {
 } from 'lucide-react';
 import { Header } from '../components/layout/Header';
 import { apiRequest } from '../lib/api';
-import { DashboardStats, DocLogEntry } from '../types';
+import { DashboardStats, DocLogEntry, CompanyEntity } from '../types';
 import { useAuth } from '../lib/auth-context';
+import { useCompany } from '../lib/company-context';
+import { CompanyTabs } from '../components/common/CompanyTabs';
 
 export default function DashboardPage() {
   const { user } = useAuth();
+  const { activeCompany, companyProfile, isPanels, setActiveCompany } = useCompany();
+  const [selectedCompany, setSelectedCompany] = useState<CompanyEntity | 'ALL'>(activeCompany);
   const [stats, setStats] = useState<DashboardStats | null>(null);
   const [recentDocs, setRecentDocs] = useState<DocLogEntry[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
-  const loadData = async () => {
+  // Sync selectedCompany when global activeCompany changes from Header/Sidebar
+  useEffect(() => {
+    setSelectedCompany(activeCompany);
+  }, [activeCompany]);
+
+  const loadData = async (companyScope?: CompanyEntity | 'ALL') => {
     setLoading(true);
     setError('');
+    const scope = companyScope || selectedCompany;
     try {
+      const companyParam = scope ? `?company=${scope}` : '';
       const [statsRes, historyRes] = await Promise.all([
-        apiRequest<DashboardStats>('/dashboard'),
-        apiRequest<{ documents: DocLogEntry[] }>('/documents/history'),
+        apiRequest<DashboardStats>(`/dashboard${companyParam}`),
+        apiRequest<{ documents: DocLogEntry[] }>(`/documents/history${companyParam}`),
       ]);
       setStats(statsRes);
       setRecentDocs(historyRes.documents.slice(0, 6));
@@ -46,19 +57,41 @@ export default function DashboardPage() {
   };
 
   useEffect(() => {
-    loadData();
-  }, []);
+    loadData(selectedCompany);
+  }, [selectedCompany]);
+
+  const handleTabChange = (company: CompanyEntity | 'ALL') => {
+    setSelectedCompany(company);
+    if (company !== 'ALL') {
+      setActiveCompany(company);
+    }
+  };
 
   return (
     <div>
       <Header
-        title="Operations Dashboard"
-        subtitle={`Welcome back, ${user?.name || 'User'} (${user?.role || 'VIEWER'}) — Ambica Engineers & Lubricants Ltd.`}
+        title={`${companyProfile.shortName} Dashboard`}
+        subtitle={`Welcome back, ${user?.name || 'User'} (${user?.role || 'VIEWER'}) — Operating as ${companyProfile.fullName}`}
         actionText="New Enquiry"
         actionHref="/enquiries/new"
       />
 
       <main className="p-6 space-y-6 max-w-7xl">
+        {/* Company Entity Switcher Bar */}
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white p-3.5 rounded-lg border border-slate-200 shadow-sm">
+          <div className="flex items-center gap-2">
+            <span className="text-xs font-bold text-slate-700">Entity View:</span>
+            <CompanyTabs
+              selectedCompany={selectedCompany}
+              onChange={handleTabChange}
+            />
+          </div>
+          <div className="text-[11px] text-slate-500 flex items-center gap-2">
+            <span className={`w-2 h-2 rounded-full ${isPanels ? 'bg-indigo-600' : 'bg-orange-600'}`} />
+            Active Operating Entity: <b className="text-slate-800">{companyProfile.brandTitle}</b>
+          </div>
+        </div>
+
         {/* Strict Business Rule Reminder Alert */}
         <div className="bg-amber-50 border border-amber-200 rounded-lg p-3.5 flex items-start gap-3">
           <AlertCircle className="w-5 h-5 text-amber-600 flex-shrink-0 mt-0.5" />
@@ -79,7 +112,7 @@ export default function DashboardPage() {
               </h2>
             </div>
             <button
-              onClick={loadData}
+              onClick={() => loadData()}
               disabled={loading}
               className="text-[11px] text-slate-400 hover:text-white flex items-center gap-1 transition-colors"
             >

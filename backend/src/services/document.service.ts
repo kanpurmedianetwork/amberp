@@ -3,8 +3,8 @@ import path from 'path';
 import os from 'os';
 import ExcelJS from 'exceljs';
 import { google, drive_v3 } from 'googleapis';
-import { config } from '../config';
-import { Quotation, ProformaInvoice, DocumentItem, DocLogEntry } from '../types';
+import { config, resolveCompanyEntity, getCompanyProfile } from '../config';
+import { Quotation, ProformaInvoice, DocumentItem, DocLogEntry, CompanyEntity } from '../types';
 import { SheetsService } from './sheets.service';
 import { SequenceService } from './sequence.service';
 import { renderHtmlToPdf } from './pdf.service';
@@ -314,6 +314,9 @@ export class DocumentService {
     const enquiry = await SheetsService.getEnquiryById(enquiryId);
     if (!enquiry) throw new Error(`Enquiry ${enquiryId} not found.`);
 
+    const company: CompanyEntity = enquiry.company || resolveCompanyEntity(enquiry.id);
+    const profile = getCompanyProfile(company);
+
     // Check if quotation already exists for this enquiry in _DOC_LOG
     const docLogs = await SheetsService.getDocLog();
     const existingLog = docLogs.find(
@@ -325,14 +328,24 @@ export class DocumentService {
       const quotations = await SheetsService.getQuotations();
       let maxQuo = 0;
       quotations.forEach((q) => {
-        const m = q.id.match(/AELPL\/26-27\/(\d+)$/i);
-        if (m) maxQuo = Math.max(maxQuo, parseInt(m[1], 10));
+        if (company === 'AMBICA_PANELS') {
+          const m = q.id.match(/APIPL\/26-27\/(\d+)$/i);
+          if (m) maxQuo = Math.max(maxQuo, parseInt(m[1], 10));
+        } else {
+          const m = q.id.match(/AELPL\/26-27\/(\d+)$/i);
+          if (m) maxQuo = Math.max(maxQuo, parseInt(m[1], 10));
+        }
       });
       docLogs.forEach((l) => {
-        const m = l.documentNo.match(/AELPL\/26-27\/(\d+)$/i);
-        if (m) maxQuo = Math.max(maxQuo, parseInt(m[1], 10));
+        if (company === 'AMBICA_PANELS') {
+          const m = l.documentNo.match(/APIPL\/26-27\/(\d+)$/i);
+          if (m) maxQuo = Math.max(maxQuo, parseInt(m[1], 10));
+        } else {
+          const m = l.documentNo.match(/AELPL\/26-27\/(\d+)$/i);
+          if (m) maxQuo = Math.max(maxQuo, parseInt(m[1], 10));
+        }
       });
-      docNo = await SequenceService.getNextQuotationNumber(maxQuo);
+      docNo = await SequenceService.getNextQuotationNumber(maxQuo, company);
     }
 
     const safeDocName = docNo.replace(/[\/\\:]/g, '_');
@@ -358,15 +371,15 @@ export class DocumentService {
     sh.getCell('I2').value = docNo;
     sh.getCell('I3').value = todayDateStr;
 
-    // Seller details (Ambica Engineers)
-    sh.getCell('A5').value = 'AMBICA ENGINEERS & LUBRICANTS LTD.';
+    // Seller details (from dynamic profile)
+    sh.getCell('A5').value = profile.fullName;
     sh.getCell('A6').value = '5th Floor, Sovereign Corporate Tower, Plot No.: A-143';
     sh.getCell('A7').value = 'Sector - 136, Noida - 201304';
-    sh.getCell('A8').value = 'Uttar Pradesh, India';
-    sh.getCell('B9').value = '09AAUCA6324J1Z6';
-    sh.getCell('B10').value = 'Mohit AbhayRaj Chhajer';
-    sh.getCell('E10').value = '91 76000 25020';
-    sh.getCell('B11').value = 'info@ambicaengineers.in';
+    sh.getCell('A8').value = 'Uttar Pradesh, India' + (profile.cin ? ` (CIN: ${profile.cin})` : '');
+    sh.getCell('B9').value = profile.gstin;
+    sh.getCell('B10').value = profile.contactPerson;
+    sh.getCell('E10').value = profile.phone;
+    sh.getCell('B11').value = profile.email;
 
     // Buyer details
     sh.getCell('F5').value = enquiry.customer;
@@ -424,6 +437,7 @@ export class DocumentService {
       items: calc.items,
       totals: calc.totals,
       logoDataUrl,
+      company,
     });
 
     fs.writeFileSync(htmlPath, htmlContent, 'utf-8');
@@ -497,6 +511,7 @@ export class DocumentService {
       sheetFileId: fileId,
       sheetUrl,
       pdfUrl,
+      company,
     };
 
     await SheetsService.saveQuotationRecord(qtnRecord);
@@ -509,6 +524,7 @@ export class DocumentService {
       sheetFileId: fileId,
       sheetUrl,
       pdfUrl,
+      company,
     });
 
     return {
@@ -535,6 +551,9 @@ export class DocumentService {
     const order = orders.find((o) => o.id.toLowerCase() === orderId.toLowerCase());
     if (!order) throw new Error(`Order ${orderId} not found.`);
 
+    const company: CompanyEntity = order.company || resolveCompanyEntity(order.id);
+    const profile = getCompanyProfile(company);
+
     // Check if PI already exists for this order in _DOC_LOG
     const docLogs = await SheetsService.getDocLog();
     const existingLog = docLogs.find(
@@ -546,14 +565,24 @@ export class DocumentService {
       const pis = await SheetsService.getPIs();
       let maxPI = 0;
       pis.forEach((p) => {
-        const m = p.id.match(/AELPL\/26-27\/(\d+)$/i);
-        if (m) maxPI = Math.max(maxPI, parseInt(m[1], 10));
+        if (company === 'AMBICA_PANELS') {
+          const m = p.id.match(/APIPL\/26-27\/(\d+)$/i);
+          if (m) maxPI = Math.max(maxPI, parseInt(m[1], 10));
+        } else {
+          const m = p.id.match(/AELPL\/26-27\/(\d+)$/i);
+          if (m) maxPI = Math.max(maxPI, parseInt(m[1], 10));
+        }
       });
       docLogs.forEach((l) => {
-        const m = l.documentNo.match(/AELPL\/26-27\/(\d+)$/i);
-        if (m) maxPI = Math.max(maxPI, parseInt(m[1], 10));
+        if (company === 'AMBICA_PANELS') {
+          const m = l.documentNo.match(/APIPL\/26-27\/(\d+)$/i);
+          if (m) maxPI = Math.max(maxPI, parseInt(m[1], 10));
+        } else {
+          const m = l.documentNo.match(/AELPL\/26-27\/(\d+)$/i);
+          if (m) maxPI = Math.max(maxPI, parseInt(m[1], 10));
+        }
       });
-      docNo = await SequenceService.getNextPINumber(maxPI);
+      docNo = await SequenceService.getNextPINumber(maxPI, company);
     }
 
     const safeDocName = docNo.replace(/[\/\\:]/g, '_');
@@ -581,15 +610,15 @@ export class DocumentService {
     sh.getCell('I4').value = order.reference || 'Verbal';
     sh.getCell('I5').value = order.date || todayDateStr;
 
-    // Seller details
-    sh.getCell('A7').value = 'AMBICA ENGINEERS & LUBRICANTS LTD.';
+    // Seller details (from dynamic profile)
+    sh.getCell('A7').value = profile.fullName;
     sh.getCell('A8').value = '5th Floor, Sovereign Corporate Tower, Plot No.: A-143';
     sh.getCell('A9').value = 'Sector - 136, Noida - 201304';
-    sh.getCell('A10').value = 'Uttar Pradesh, India';
-    sh.getCell('B11').value = '09AAUCA6324J1Z6';
-    sh.getCell('B12').value = 'Mohit AbhayRaj Chhajer';
-    sh.getCell('E12').value = '91 76000 25020';
-    sh.getCell('B13').value = 'info@ambicaengineers.in';
+    sh.getCell('A10').value = 'Uttar Pradesh, India' + (profile.cin ? ` (CIN: ${profile.cin})` : '');
+    sh.getCell('B11').value = profile.gstin;
+    sh.getCell('B12').value = profile.contactPerson;
+    sh.getCell('E12').value = profile.phone;
+    sh.getCell('B13').value = profile.email;
 
     // Buyer details
     sh.getCell('F7').value = order.customer;
@@ -663,6 +692,7 @@ export class DocumentService {
       items: calc.items,
       totals: calc.totals,
       logoDataUrl,
+      company,
     });
 
     fs.writeFileSync(htmlPath, htmlContent, 'utf-8');
@@ -738,6 +768,7 @@ export class DocumentService {
       sheetFileId: fileId,
       sheetUrl,
       pdfUrl,
+      company,
     };
 
     await SheetsService.savePIRecord(piRecord);
@@ -750,6 +781,7 @@ export class DocumentService {
       sheetFileId: fileId,
       sheetUrl,
       pdfUrl,
+      company,
     });
 
     return {
@@ -770,6 +802,9 @@ export class DocumentService {
     const qtn = quotations.find((q) => q.id.toLowerCase() === docNo.toLowerCase());
     if (!qtn) return null;
 
+    const company: CompanyEntity = qtn.company || resolveCompanyEntity(qtn.id);
+    const profile = getCompanyProfile(company);
+
     const wb = new ExcelJS.Workbook();
     await wb.xlsx.readFile(config.quotationTemplatePath);
     const sh = wb.getWorksheet('Quotation') || wb.worksheets[0];
@@ -777,15 +812,15 @@ export class DocumentService {
     sh.getCell('I2').value = qtn.id;
     sh.getCell('I3').value = qtn.date;
 
-    // Seller
-    sh.getCell('A5').value = 'AMBICA ENGINEERS & LUBRICANTS LTD.';
+    // Seller (dynamic profile)
+    sh.getCell('A5').value = profile.fullName;
     sh.getCell('A6').value = '5th Floor, Sovereign Corporate Tower, Plot No.: A-143';
     sh.getCell('A7').value = 'Sector - 136, Noida - 201304';
-    sh.getCell('A8').value = 'Uttar Pradesh, India';
-    sh.getCell('B9').value = '09AAUCA6324J1Z6';
-    sh.getCell('B10').value = qtn.assignedPerson || 'Mohit AbhayRaj Chhajer';
-    sh.getCell('E10').value = '91 76000 25020';
-    sh.getCell('B11').value = 'info@ambicaengineers.in';
+    sh.getCell('A8').value = 'Uttar Pradesh, India' + (profile.cin ? ` (CIN: ${profile.cin})` : '');
+    sh.getCell('B9').value = profile.gstin;
+    sh.getCell('B10').value = profile.contactPerson;
+    sh.getCell('E10').value = profile.phone;
+    sh.getCell('B11').value = profile.email;
 
     // Buyer
     sh.getCell('F5').value = qtn.customer;
@@ -832,12 +867,25 @@ export class DocumentService {
     const pi = pis.find((p) => p.id.toLowerCase() === docNo.toLowerCase());
     if (!pi) return null;
 
+    const company: CompanyEntity = pi.company || resolveCompanyEntity(pi.id);
+    const profile = getCompanyProfile(company);
+
     const wb = new ExcelJS.Workbook();
     await wb.xlsx.readFile(config.piTemplatePath);
     const sh = wb.getWorksheet('PI') || wb.getWorksheet('Sheet1') || wb.worksheets[0];
 
     sh.getCell('I2').value = pi.id;
     sh.getCell('I3').value = pi.date;
+
+    // Seller (dynamic profile)
+    sh.getCell('A7').value = profile.fullName;
+    sh.getCell('A8').value = '5th Floor, Sovereign Corporate Tower, Plot No.: A-143';
+    sh.getCell('A9').value = 'Sector - 136, Noida - 201304';
+    sh.getCell('A10').value = 'Uttar Pradesh, India' + (profile.cin ? ` (CIN: ${profile.cin})` : '');
+    sh.getCell('B11').value = profile.gstin;
+    sh.getCell('B12').value = profile.contactPerson;
+    sh.getCell('E12').value = profile.phone;
+    sh.getCell('B13').value = profile.email;
 
     // Buyer
     sh.getCell('F7').value = pi.customer;
@@ -889,6 +937,7 @@ export class DocumentService {
     const qtn = quotations.find((q) => q.id.toLowerCase() === docNo.toLowerCase());
     if (!qtn) return null;
 
+    const company: CompanyEntity = qtn.company || resolveCompanyEntity(qtn.id);
     const calc = await this.enrichItemsWithCalculations(qtn.items || []);
     const logoDataUrl = this.getLogoBase64();
     return this.generateQuotationHtml({
@@ -903,6 +952,7 @@ export class DocumentService {
       items: calc.items,
       totals: calc.totals,
       logoDataUrl,
+      company,
     });
   }
 
@@ -912,6 +962,7 @@ export class DocumentService {
     const pi = pis.find((p) => p.id.toLowerCase() === docNo.toLowerCase());
     if (!pi) return null;
 
+    const company: CompanyEntity = pi.company || resolveCompanyEntity(pi.id);
     const calc = await this.enrichItemsWithCalculations(pi.items || []);
     const logoDataUrl = this.getLogoBase64();
     return this.generatePIHtml({
@@ -928,6 +979,7 @@ export class DocumentService {
       items: calc.items,
       totals: calc.totals,
       logoDataUrl,
+      company,
     });
   }
 
@@ -953,7 +1005,15 @@ export class DocumentService {
       totalInWords: string;
     };
     logoDataUrl: string;
+    company?: CompanyEntity;
   }): string {
+    const entity: CompanyEntity = data.company || resolveCompanyEntity(data.docNo);
+    const profile = getCompanyProfile(entity);
+    const isPanels = entity === 'AMBICA_PANELS';
+    const primaryColor = isPanels ? '#4f46e5' : '#ea580c';
+    const primaryBg = isPanels ? '#eef2ff' : '#fff5eb';
+    const primaryBorder = isPanels ? '#c7d2fe' : '#fed7aa';
+
     const subTotal = data.totals ? data.totals.subTotal : data.items.reduce((s, it) => s + (it.amount || ((it.qty || 1) * (it.unitPrice || 0))), 0);
     const packingForwarding = data.totals ? data.totals.packingForwarding : 0;
     const gstAmount = data.totals ? data.totals.gstAmount : Math.round(subTotal * 0.18 * 100) / 100;
@@ -965,27 +1025,26 @@ export class DocumentService {
       .slice(0, 7)
       .map(
         (it, idx) => `
-        <tr style="height: 28px; background-color: ${idx % 2 === 0 ? '#fff5eb' : '#ffffff'};">
-          <td style="padding: 6px 12px; border: 1px solid #fed7aa; font-weight: 500;">${idx + 1}. ${it.description}</td>
-          <td style="padding: 6px 12px; border: 1px solid #fed7aa; text-align: center; font-family: monospace; font-size: 10px; font-weight: 600;">${DocumentService.resolveHsn(it.hsn, it.description)}</td>
-          <td style="padding: 6px 12px; border: 1px solid #fed7aa; text-align: center; font-weight: 600;">${it.qty} Pcs</td>
-          <td style="padding: 6px 12px; border: 1px solid #fed7aa; text-align: right; font-weight: 600; font-family: monospace;">${it.unitPrice ? '₹ ' + it.unitPrice.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : '-'}</td>
-          <td style="padding: 6px 12px; border: 1px solid #fed7aa; text-align: right; font-weight: 700; color: #0f172a; font-family: monospace;">${it.amount ? '₹ ' + it.amount.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : '-'}</td>
+        <tr style="height: 28px; background-color: ${idx % 2 === 0 ? primaryBg : '#ffffff'};">
+          <td style="padding: 6px 12px; border: 1px solid ${primaryBorder}; font-weight: 500;">${idx + 1}. ${it.description}</td>
+          <td style="padding: 6px 12px; border: 1px solid ${primaryBorder}; text-align: center; font-family: monospace; font-size: 10px; font-weight: 600;">${DocumentService.resolveHsn(it.hsn, it.description)}</td>
+          <td style="padding: 6px 12px; border: 1px solid ${primaryBorder}; text-align: center; font-weight: 600;">${it.qty} Pcs</td>
+          <td style="padding: 6px 12px; border: 1px solid ${primaryBorder}; text-align: right; font-weight: 600; font-family: monospace;">${it.unitPrice ? '₹ ' + it.unitPrice.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : '-'}</td>
+          <td style="padding: 6px 12px; border: 1px solid ${primaryBorder}; text-align: right; font-weight: 700; color: #0f172a; font-family: monospace;">${it.amount ? '₹ ' + it.amount.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : '-'}</td>
         </tr>
       `
       )
       .join('');
 
-    // Fill remaining empty rows up to 7
     let emptyRowsHtml = '';
     for (let i = data.items.length; i < 7; i++) {
       emptyRowsHtml += `
-        <tr style="height: 28px; background-color: ${i % 2 === 0 ? '#fff5eb' : '#ffffff'};">
-          <td style="padding: 6px 12px; border: 1px solid #fed7aa;">&nbsp;</td>
-          <td style="padding: 6px 12px; border: 1px solid #fed7aa;">&nbsp;</td>
-          <td style="padding: 6px 12px; border: 1px solid #fed7aa;">&nbsp;</td>
-          <td style="padding: 6px 12px; border: 1px solid #fed7aa;">&nbsp;</td>
-          <td style="padding: 6px 12px; border: 1px solid #fed7aa;">&nbsp;</td>
+        <tr style="height: 28px; background-color: ${i % 2 === 0 ? primaryBg : '#ffffff'};">
+          <td style="padding: 6px 12px; border: 1px solid ${primaryBorder};">&nbsp;</td>
+          <td style="padding: 6px 12px; border: 1px solid ${primaryBorder};">&nbsp;</td>
+          <td style="padding: 6px 12px; border: 1px solid ${primaryBorder};">&nbsp;</td>
+          <td style="padding: 6px 12px; border: 1px solid ${primaryBorder};">&nbsp;</td>
+          <td style="padding: 6px 12px; border: 1px solid ${primaryBorder};">&nbsp;</td>
         </tr>
       `;
     }
@@ -1001,7 +1060,7 @@ export class DocumentService {
     table { width: 100%; border-collapse: collapse; }
     .header-logo { width: 190px; height: auto; }
     .title { font-size: 16px; font-weight: 800; text-align: center; letter-spacing: 1px; text-decoration: underline; margin-bottom: 12px; }
-    .section-title { font-weight: 700; color: #ea580c; font-size: 11px; margin-bottom: 4px; }
+    .section-title { font-weight: 700; color: ${primaryColor}; font-size: 11px; margin-bottom: 4px; }
     .label { color: #64748b; font-size: 10px; }
     .val { font-weight: 600; color: #0f172a; }
     @media print {
@@ -1012,8 +1071,8 @@ export class DocumentService {
 </head>
 <body>
   <!-- Print / Download Floating Action Bar -->
-  <div class="no-print" style="position:fixed;top:16px;right:24px;display:flex;gap:10px;z-index:99999;box-shadow:0 4px 14px rgba(0,0,0,0.15);border-radius:8px;padding:8px 12px;background:rgba(255,255,255,0.96);border:1px solid #fed7aa;">
-    <button onclick="window.print()" style="background:#ea580c;color:#ffffff;border:none;padding:8px 16px;border-radius:6px;font-size:12px;font-weight:700;cursor:pointer;display:flex;align-items:center;gap:6px;">
+  <div class="no-print" style="position:fixed;top:16px;right:24px;display:flex;gap:10px;z-index:99999;box-shadow:0 4px 14px rgba(0,0,0,0.15);border-radius:8px;padding:8px 12px;background:rgba(255,255,255,0.96);border:1px solid ${primaryBorder};">
+    <button onclick="window.print()" style="background:${primaryColor};color:#ffffff;border:none;padding:8px 16px;border-radius:6px;font-size:12px;font-weight:700;cursor:pointer;display:flex;align-items:center;gap:6px;">
       🖨️ Print / Save as PDF
     </button>
     <a href="/api/documents/excel?type=quotation&id=${encodeURIComponent(data.docNo)}" style="background:#0f766e;color:#ffffff;text-decoration:none;padding:8px 16px;border-radius:6px;font-size:12px;font-weight:700;display:flex;align-items:center;gap:6px;">
@@ -1022,7 +1081,16 @@ export class DocumentService {
   </div>
   <div style="display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 10px;">
     <div>
-      ${data.logoDataUrl ? `<img src="${data.logoDataUrl}" class="header-logo" alt="Ambica Engineers">` : `<div style="font-size: 20px; font-weight: 900; color: #ea580c;">AMBICA ENGINEERS</div>`}
+      ${data.logoDataUrl && !isPanels
+        ? `<img src="${data.logoDataUrl}" class="header-logo" alt="Ambica Engineers">`
+        : `<div style="display:flex;align-items:center;gap:10px;">
+             <div style="width:40px;height:40px;border-radius:8px;background:${primaryColor};color:#ffffff;display:flex;align-items:center;justify-content:center;font-weight:900;font-size:18px;letter-spacing:1px;">${profile.monogram}</div>
+             <div>
+               <div style="font-size: 20px; font-weight: 900; color: ${primaryColor}; letter-spacing: 0.5px;">${profile.brandTitle.toUpperCase()}</div>
+               <div style="font-size: 9px; color: #64748b; font-weight: 600;">${profile.tagLine}</div>
+             </div>
+           </div>`
+      }
     </div>
     <div style="text-align: right;">
       <table style="width: auto; margin-left: auto;">
@@ -1039,12 +1107,13 @@ export class DocumentService {
     <tr>
       <td style="width: 50%; vertical-align: top; padding-right: 15px;">
         <div class="section-title">Seller</div>
-        <div style="font-weight: 700; font-size: 11px;">AMBICA ENGINEERS & LUBRICANTS LTD.</div>
+        <div style="font-weight: 700; font-size: 11px;">${profile.fullName}</div>
         <div>5th Floor, Sovereign Corporate Tower, Plot No.: A-143</div>
         <div>Sector - 136, Noida - 201304, Uttar Pradesh, India</div>
-        <div style="margin-top: 4px;"><span class="label">GSTIN:</span> <span class="val">09AAUCA6324J1Z6</span></div>
-        <div><span class="label">Contact Person:</span> <span class="val">Mohit AbhayRaj Chhajer</span> &nbsp;|&nbsp; <span class="label">Mob:</span> <span class="val">91 76000 25020</span></div>
-        <div><span class="label">Email:</span> <span class="val">info@ambicaengineers.in</span></div>
+        ${profile.cin ? `<div style="margin-top: 2px;"><span class="label">CIN:</span> <span class="val">${profile.cin}</span></div>` : ''}
+        <div style="margin-top: 4px;"><span class="label">GSTIN:</span> <span class="val">${profile.gstin}</span></div>
+        <div><span class="label">Contact Person:</span> <span class="val">${profile.contactPerson}</span> &nbsp;|&nbsp; <span class="label">Mob:</span> <span class="val">${profile.phone}</span></div>
+        <div><span class="label">Email:</span> <span class="val">${profile.email}</span></div>
       </td>
       <td style="width: 50%; vertical-align: top; padding-left: 15px;">
         <div class="section-title">Buyer</div>
@@ -1059,7 +1128,7 @@ export class DocumentService {
   <!-- Item Table -->
   <table style="margin-bottom: 20px;">
     <thead>
-      <tr style="background-color: #ea580c; color: #ffffff; text-align: left; height: 30px;">
+      <tr style="background-color: ${primaryColor}; color: #ffffff; text-align: left; height: 30px;">
         <th style="padding: 6px 12px; width: 44%; font-size: 11px;">Item description</th>
         <th style="padding: 6px 12px; width: 14%; text-align: center; font-size: 11px;">HSN Code</th>
         <th style="padding: 6px 12px; width: 12%; text-align: center; font-size: 11px;">Quantity</th>
@@ -1077,12 +1146,12 @@ export class DocumentService {
   <table style="margin-bottom: 20px;">
     <tr>
       <td style="width: 55%; vertical-align: top; padding-right: 20px;">
-        <div style="font-weight: 700; color: #ea580c; margin-bottom: 4px;">Terms and Conditions</div>
+        <div style="font-weight: 700; color: ${primaryColor}; margin-bottom: 4px;">Terms and Conditions</div>
         <div style="font-size: 10px; color: #475569; margin-bottom: 8px;">
           1. Please quote invoice number when remitting funds.<br>
           2. Guarantee / Warranty: Any manufacturing defects.
         </div>
-        <div style="font-weight: 700; color: #ea580c; margin-bottom: 4px;">Additional Notes</div>
+        <div style="font-weight: 700; color: ${primaryColor}; margin-bottom: 4px;">Additional Notes</div>
         <table style="font-size: 10px; width: 100%;">
           <tr><td style="width: 25%; color: #64748b;">Payment</td><td>100% Advance along with Purchase Order</td></tr>
           <tr><td style="color: #64748b;">Delivery</td><td>Ready Stock - Subject to prior sale</td></tr>
@@ -1109,12 +1178,12 @@ export class DocumentService {
             <td style="text-align: right; padding: 4px 8px; color: #64748b;">Round off</td>
             <td style="text-align: right; color: #64748b; font-family: monospace;">${roundOff >= 0 ? '+' : ''}${roundOff.toFixed(2)}</td>
           </tr>
-          <tr style="border-top: 2px solid #ea580c; border-bottom: 2px solid #ea580c; font-weight: 800; font-size: 12px; color: #ea580c;">
+          <tr style="border-top: 2px solid ${primaryColor}; border-bottom: 2px solid ${primaryColor}; font-weight: 800; font-size: 12px; color: ${primaryColor};">
             <td style="text-align: right; padding: 6px 8px;">Total</td>
             <td style="text-align: right; font-family: monospace;">₹ ${totalAmount.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
           </tr>
         </table>
-        <div style="margin-top: 8px; font-size: 9px; font-weight: 700; color: #ea580c; background: #fff7ed; padding: 6px 10px; border-radius: 4px; border: 1px solid #fed7aa; text-align: right;">
+        <div style="margin-top: 8px; font-size: 9px; font-weight: 700; color: ${primaryColor}; background: ${primaryBg}; padding: 6px 10px; border-radius: 4px; border: 1px solid ${primaryBorder}; text-align: right;">
           ${totalInWords}
         </div>
       </td>
@@ -1124,12 +1193,12 @@ export class DocumentService {
   <!-- Signature Block -->
   <div style="margin-top: 40px; display: flex; justify-content: space-between; align-items: flex-end;">
     <div style="font-size: 10px; color: #64748b;">
-      For any enquiries, email us at <b style="color: #0f172a;">info@ambicaengineers.in</b><br>
-      Call us at <b style="color: #0f172a;">+91 120 3611801 / +91 76000 25020</b>
+      For any enquiries, email us at <b style="color: #0f172a;">${profile.email}</b><br>
+      Call us at <b style="color: #0f172a;">${profile.phone}</b>
     </div>
-    <div style="text-align: center; width: 260px;">
-      <div style="font-size: 10px; font-weight: 700; margin-bottom: 30px;">For, AMBICA ENGINEERS & LUBRICANTS PVT. LTD.</div>
-      <div style="font-family: 'Brush Script MT', cursive, sans-serif; font-size: 20px; color: #1e293b;">Mohit AbhayRaj Chhajer</div>
+    <div style="text-align: center; width: 280px;">
+      <div style="font-size: 10px; font-weight: 700; margin-bottom: 30px;">For, ${profile.fullName}</div>
+      <div style="font-family: 'Brush Script MT', cursive, sans-serif; font-size: 20px; color: #1e293b;">${profile.contactPerson}</div>
       <div style="border-top: 1px solid #94a3b8; font-size: 10px; margin-top: 4px; padding-top: 2px;">Authorised Signatory</div>
     </div>
   </div>
@@ -1158,7 +1227,15 @@ export class DocumentService {
       totalInWords: string;
     };
     logoDataUrl: string;
+    company?: CompanyEntity;
   }): string {
+    const entity: CompanyEntity = data.company || resolveCompanyEntity(data.docNo);
+    const profile = getCompanyProfile(entity);
+    const isPanels = entity === 'AMBICA_PANELS';
+    const primaryColor = isPanels ? '#4f46e5' : '#ea580c';
+    const primaryBg = isPanels ? '#eef2ff' : '#fff5eb';
+    const primaryBorder = isPanels ? '#c7d2fe' : '#fed7aa';
+
     const subTotal = data.totals ? data.totals.subTotal : data.items.reduce((s, it) => s + (it.amount || ((it.qty || 1) * (it.unitPrice || 0))), 0);
     const packingForwarding = data.totals ? data.totals.packingForwarding : 0;
     const gstAmount = data.totals ? data.totals.gstAmount : Math.round(subTotal * 0.18 * 100) / 100;
@@ -1170,12 +1247,12 @@ export class DocumentService {
       .slice(0, 5)
       .map(
         (it, idx) => `
-        <tr style="height: 32px; background-color: ${idx % 2 === 0 ? '#fff5eb' : '#ffffff'};">
-          <td style="padding: 6px 12px; border: 1px solid #fed7aa; font-weight: 500;">${idx + 1}. ${it.description}</td>
-          <td style="padding: 6px 12px; border: 1px solid #fed7aa; text-align: center; font-family: monospace; font-size: 10px; font-weight: 600;">${DocumentService.resolveHsn(it.hsn, it.description)}</td>
-          <td style="padding: 6px 12px; border: 1px solid #fed7aa; text-align: center; font-weight: 600;">${it.qty} Pcs</td>
-          <td style="padding: 6px 12px; border: 1px solid #fed7aa; text-align: right; font-weight: 600; font-family: monospace;">${it.unitPrice ? '₹ ' + it.unitPrice.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : '-'}</td>
-          <td style="padding: 6px 12px; border: 1px solid #fed7aa; text-align: right; font-weight: 700; color: #0f172a; font-family: monospace;">${it.amount ? '₹ ' + it.amount.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : '-'}</td>
+        <tr style="height: 32px; background-color: ${idx % 2 === 0 ? primaryBg : '#ffffff'};">
+          <td style="padding: 6px 12px; border: 1px solid ${primaryBorder}; font-weight: 500;">${idx + 1}. ${it.description}</td>
+          <td style="padding: 6px 12px; border: 1px solid ${primaryBorder}; text-align: center; font-family: monospace; font-size: 10px; font-weight: 600;">${DocumentService.resolveHsn(it.hsn, it.description)}</td>
+          <td style="padding: 6px 12px; border: 1px solid ${primaryBorder}; text-align: center; font-weight: 600;">${it.qty} Pcs</td>
+          <td style="padding: 6px 12px; border: 1px solid ${primaryBorder}; text-align: right; font-weight: 600; font-family: monospace;">${it.unitPrice ? '₹ ' + it.unitPrice.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : '-'}</td>
+          <td style="padding: 6px 12px; border: 1px solid ${primaryBorder}; text-align: right; font-weight: 700; color: #0f172a; font-family: monospace;">${it.amount ? '₹ ' + it.amount.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : '-'}</td>
         </tr>
       `
       )
@@ -1184,12 +1261,12 @@ export class DocumentService {
     let emptyRowsHtml = '';
     for (let i = data.items.length; i < 5; i++) {
       emptyRowsHtml += `
-        <tr style="height: 32px; background-color: ${i % 2 === 0 ? '#fff5eb' : '#ffffff'};">
-          <td style="padding: 6px 12px; border: 1px solid #fed7aa;">&nbsp;</td>
-          <td style="padding: 6px 12px; border: 1px solid #fed7aa;">&nbsp;</td>
-          <td style="padding: 6px 12px; border: 1px solid #fed7aa;">&nbsp;</td>
-          <td style="padding: 6px 12px; border: 1px solid #fed7aa;">&nbsp;</td>
-          <td style="padding: 6px 12px; border: 1px solid #fed7aa;">&nbsp;</td>
+        <tr style="height: 32px; background-color: ${i % 2 === 0 ? primaryBg : '#ffffff'};">
+          <td style="padding: 6px 12px; border: 1px solid ${primaryBorder};">&nbsp;</td>
+          <td style="padding: 6px 12px; border: 1px solid ${primaryBorder};">&nbsp;</td>
+          <td style="padding: 6px 12px; border: 1px solid ${primaryBorder};">&nbsp;</td>
+          <td style="padding: 6px 12px; border: 1px solid ${primaryBorder};">&nbsp;</td>
+          <td style="padding: 6px 12px; border: 1px solid ${primaryBorder};">&nbsp;</td>
         </tr>
       `;
     }
@@ -1205,7 +1282,7 @@ export class DocumentService {
     table { width: 100%; border-collapse: collapse; }
     .header-logo { width: 190px; height: auto; }
     .title { font-size: 16px; font-weight: 800; text-align: center; letter-spacing: 1px; text-decoration: underline; margin-bottom: 12px; }
-    .section-title { font-weight: 700; color: #ea580c; font-size: 11px; margin-bottom: 4px; }
+    .section-title { font-weight: 700; color: ${primaryColor}; font-size: 11px; margin-bottom: 4px; }
     .label { color: #64748b; font-size: 10px; }
     .val { font-weight: 600; color: #0f172a; }
     @media print {
@@ -1216,8 +1293,8 @@ export class DocumentService {
 </head>
 <body>
   <!-- Print / Download Floating Action Bar -->
-  <div class="no-print" style="position:fixed;top:16px;right:24px;display:flex;gap:10px;z-index:99999;box-shadow:0 4px 14px rgba(0,0,0,0.15);border-radius:8px;padding:8px 12px;background:rgba(255,255,255,0.96);border:1px solid #fed7aa;">
-    <button onclick="window.print()" style="background:#ea580c;color:#ffffff;border:none;padding:8px 16px;border-radius:6px;font-size:12px;font-weight:700;cursor:pointer;display:flex;align-items:center;gap:6px;">
+  <div class="no-print" style="position:fixed;top:16px;right:24px;display:flex;gap:10px;z-index:99999;box-shadow:0 4px 14px rgba(0,0,0,0.15);border-radius:8px;padding:8px 12px;background:rgba(255,255,255,0.96);border:1px solid ${primaryBorder};">
+    <button onclick="window.print()" style="background:${primaryColor};color:#ffffff;border:none;padding:8px 16px;border-radius:6px;font-size:12px;font-weight:700;cursor:pointer;display:flex;align-items:center;gap:6px;">
       🖨️ Print / Save as PDF
     </button>
     <a href="/api/documents/excel?type=pi&id=${encodeURIComponent(data.docNo)}" style="background:#0f766e;color:#ffffff;text-decoration:none;padding:8px 16px;border-radius:6px;font-size:12px;font-weight:700;display:flex;align-items:center;gap:6px;">
@@ -1226,7 +1303,16 @@ export class DocumentService {
   </div>
   <div style="display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 10px;">
     <div>
-      ${data.logoDataUrl ? `<img src="${data.logoDataUrl}" class="header-logo" alt="Ambica Engineers">` : `<div style="font-size: 20px; font-weight: 900; color: #ea580c;">AMBICA ENGINEERS</div>`}
+      ${data.logoDataUrl && !isPanels
+        ? `<img src="${data.logoDataUrl}" class="header-logo" alt="Ambica Engineers">`
+        : `<div style="display:flex;align-items:center;gap:10px;">
+             <div style="width:40px;height:40px;border-radius:8px;background:${primaryColor};color:#ffffff;display:flex;align-items:center;justify-content:center;font-weight:900;font-size:18px;letter-spacing:1px;">${profile.monogram}</div>
+             <div>
+               <div style="font-size: 20px; font-weight: 900; color: ${primaryColor}; letter-spacing: 0.5px;">${profile.brandTitle.toUpperCase()}</div>
+               <div style="font-size: 9px; color: #64748b; font-weight: 600;">${profile.tagLine}</div>
+             </div>
+           </div>`
+      }
     </div>
     <div style="text-align: right;">
       <table style="width: auto; margin-left: auto;">
@@ -1245,12 +1331,13 @@ export class DocumentService {
     <tr>
       <td style="width: 50%; vertical-align: top; padding-right: 15px;">
         <div class="section-title">Seller</div>
-        <div style="font-weight: 700; font-size: 11px;">AMBICA ENGINEERS & LUBRICANTS LTD.</div>
+        <div style="font-weight: 700; font-size: 11px;">${profile.fullName}</div>
         <div>5th Floor, Sovereign Corporate Tower, Plot No.: A-143</div>
         <div>Sector - 136, Noida - 201304, Uttar Pradesh, India</div>
-        <div style="margin-top: 4px;"><span class="label">GSTIN:</span> <span class="val">09AAUCA6324J1Z6</span></div>
-        <div><span class="label">Contact Person:</span> <span class="val">Mohit AbhayRaj Chhajer</span> &nbsp;|&nbsp; <span class="label">Mob:</span> <span class="val">91 76000 25020</span></div>
-        <div><span class="label">Email:</span> <span class="val">info@ambicaengineers.in</span></div>
+        ${profile.cin ? `<div style="margin-top: 2px;"><span class="label">CIN:</span> <span class="val">${profile.cin}</span></div>` : ''}
+        <div style="margin-top: 4px;"><span class="label">GSTIN:</span> <span class="val">${profile.gstin}</span></div>
+        <div><span class="label">Contact Person:</span> <span class="val">${profile.contactPerson}</span> &nbsp;|&nbsp; <span class="label">Mob:</span> <span class="val">${profile.phone}</span></div>
+        <div><span class="label">Email:</span> <span class="val">${profile.email}</span></div>
       </td>
       <td style="width: 50%; vertical-align: top; padding-left: 15px;">
         <div class="section-title">Buyer</div>
@@ -1265,7 +1352,7 @@ export class DocumentService {
   <!-- Item Table -->
   <table style="margin-bottom: 20px;">
     <thead>
-      <tr style="background-color: #ea580c; color: #ffffff; text-align: left; height: 30px;">
+      <tr style="background-color: ${primaryColor}; color: #ffffff; text-align: left; height: 30px;">
         <th style="padding: 6px 12px; width: 46%; font-size: 11px;">ITEM DESCRIPTION</th>
         <th style="padding: 6px 12px; width: 14%; text-align: center; font-size: 11px;">HSN CODE</th>
         <th style="padding: 6px 12px; width: 12%; text-align: center; font-size: 11px;">QTY</th>
@@ -1283,19 +1370,19 @@ export class DocumentService {
   <table style="margin-bottom: 20px;">
     <tr>
       <td style="width: 55%; vertical-align: top; padding-right: 20px;">
-        <div style="font-weight: 700; color: #ea580c; margin-bottom: 4px;">Terms and Conditions</div>
+        <div style="font-weight: 700; color: ${primaryColor}; margin-bottom: 4px;">Terms and Conditions</div>
         <div style="font-size: 10px; color: #475569; margin-bottom: 12px;">
           1. 100% Advance along with Purchase Order<br>
           2. Delivery: Ready Stock<br>
           3. Guarantee / Warranty: Any manufacturing defects.<br>
           4. Freight: To Pay Basis
         </div>
-        <div style="font-weight: 700; color: #ea580c; margin-bottom: 4px;">Bank Details</div>
+        <div style="font-weight: 700; color: ${primaryColor}; margin-bottom: 4px;">Bank Details</div>
         <table style="font-size: 10px; width: 100%;">
-          <tr><td style="width: 28%; color: #64748b;">Bank</td><td style="font-weight: 600;">HDFC Bank Ltd</td></tr>
-          <tr><td style="color: #64748b;">Account No</td><td style="font-weight: 600;">50200066235641</td></tr>
-          <tr><td style="color: #64748b;">IFSC Code</td><td style="font-weight: 600;">HDFC0004456</td></tr>
-          <tr><td style="color: #64748b;">Branch</td><td style="font-weight: 600;">Bahubali Enclave, Delhi</td></tr>
+          <tr><td style="width: 28%; color: #64748b;">Bank</td><td style="font-weight: 600;">${profile.bankDetails.bank}</td></tr>
+          <tr><td style="color: #64748b;">Account No</td><td style="font-weight: 600;">${profile.bankDetails.accountNo}</td></tr>
+          <tr><td style="color: #64748b;">IFSC Code</td><td style="font-weight: 600;">${profile.bankDetails.ifsc}</td></tr>
+          <tr><td style="color: #64748b;">Branch</td><td style="font-weight: 600;">${profile.bankDetails.branch}</td></tr>
         </table>
       </td>
       <td style="width: 45%; vertical-align: top; text-align: right;">
@@ -1316,12 +1403,12 @@ export class DocumentService {
             <td style="text-align: right; padding: 4px 8px; color: #64748b;">Round Off</td>
             <td style="text-align: right; color: #64748b; font-family: monospace;">${roundOff >= 0 ? '+' : ''}${roundOff.toFixed(2)}</td>
           </tr>
-          <tr style="border-top: 2px solid #ea580c; border-bottom: 2px solid #ea580c; font-weight: 800; font-size: 12px; color: #ea580c;">
+          <tr style="border-top: 2px solid ${primaryColor}; border-bottom: 2px solid ${primaryColor}; font-weight: 800; font-size: 12px; color: ${primaryColor};">
             <td style="text-align: right; padding: 6px 8px;">Total</td>
             <td style="text-align: right; font-family: monospace;">₹ ${totalAmount.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
           </tr>
         </table>
-        <div style="margin-top: 8px; font-size: 9px; font-weight: 700; color: #ea580c; background: #fff7ed; padding: 6px 10px; border-radius: 4px; border: 1px solid #fed7aa; text-align: right;">
+        <div style="margin-top: 8px; font-size: 9px; font-weight: 700; color: ${primaryColor}; background: ${primaryBg}; padding: 6px 10px; border-radius: 4px; border: 1px solid ${primaryBorder}; text-align: right;">
           ${totalInWords}
         </div>
       </td>
@@ -1331,12 +1418,12 @@ export class DocumentService {
   <!-- Signature Block -->
   <div style="margin-top: 30px; display: flex; justify-content: space-between; align-items: flex-end;">
     <div style="font-size: 10px; color: #64748b;">
-      For any enquiries, email us at <b style="color: #0f172a;">info@ambicaengineers.in</b><br>
-      Call us at <b style="color: #0f172a;">+91 120 3611801 / +91 76000 25020</b>
+      For any enquiries, email us at <b style="color: #0f172a;">${profile.email}</b><br>
+      Call us at <b style="color: #0f172a;">${profile.phone}</b>
     </div>
-    <div style="text-align: center; width: 260px;">
-      <div style="font-size: 10px; font-weight: 700; margin-bottom: 25px;">For, AMBICA ENGINEERS & LUBRICANTS PVT. LTD.</div>
-      <div style="font-family: 'Brush Script MT', cursive, sans-serif; font-size: 20px; color: #1e293b;">Mohit AbhayRaj Chhajer</div>
+    <div style="text-align: center; width: 280px;">
+      <div style="font-size: 10px; font-weight: 700; margin-bottom: 25px;">For, ${profile.fullName}</div>
+      <div style="font-family: 'Brush Script MT', cursive, sans-serif; font-size: 20px; color: #1e293b;">${profile.contactPerson}</div>
       <div style="border-top: 1px solid #94a3b8; font-size: 10px; margin-top: 4px; padding-top: 2px;">Authorised Signatory</div>
     </div>
   </div>

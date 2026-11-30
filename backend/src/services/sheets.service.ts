@@ -3,7 +3,7 @@ import path from 'path';
 import os from 'os';
 import ExcelJS from 'exceljs';
 import { google, sheets_v4 } from 'googleapis';
-import { config } from '../config';
+import { config, resolveCompanyEntity, getCompanyProfile } from '../config';
 import {
   Customer,
   Product,
@@ -14,6 +14,7 @@ import {
   DocLogEntry,
   DashboardStats,
   DocumentItem,
+  CompanyEntity,
 } from '../types';
 import { SequenceService } from './sequence.service';
 import { FirestoreService } from './firestore.service';
@@ -129,16 +130,19 @@ export class SheetsService {
   // ==========================================
   // DASHBOARD STATS
   // ==========================================
-  public static async getDashboardStats(): Promise<DashboardStats> {
+  public static async getDashboardStats(company?: CompanyEntity | 'ALL'): Promise<DashboardStats> {
     await this.init();
     const customers = await this.getCustomers();
     const products = await this.getProducts();
-    const enquiries = await this.getEnquiries();
-    const orders = await this.getOrders();
-    const quotations = await this.getQuotations();
-    const pis = await this.getPIs();
+    const enquiries = await this.getEnquiries(undefined, undefined, company);
+    const orders = await this.getOrders(undefined, company);
+    const quotations = await this.getQuotations(undefined, company);
+    const pis = await this.getPIs(undefined, company);
 
-    // Calculate max numbers across all relevant worksheets to preserve historical running numbers
+    const targetCompany: CompanyEntity = (company && company !== 'ALL') ? company : 'AMBICA_ENGINEERS';
+    const profile = getCompanyProfile(targetCompany);
+
+    // Calculate max numbers across all relevant worksheets for targetCompany
     let maxEnq = 0;
     ['ENQUIRIES', 'ENQUIRY_ITEMS', 'QUOTATIONS', 'ORDERS', 'PI', '_DOC_LOG', 'ENQUIRY DESK'].forEach((sname) => {
       const sh = this.workbook!.getWorksheet(sname);
@@ -146,11 +150,21 @@ export class SheetsService {
       sh.eachRow((row) => {
         row.eachCell((cell) => {
           const val = clean(cell.value);
-          const matches = val.match(/EN(?:R|Q)?-\s*(\d+)/gi) || [];
-          matches.forEach((m) => {
-            const num = parseInt(m.replace(/\D/g, ''), 10);
-            if (num > maxEnq) maxEnq = num;
-          });
+          if (targetCompany === 'AMBICA_PANELS') {
+            const matches = val.match(/EN(?:R|Q)?-AP-\s*(\d+)/gi) || [];
+            matches.forEach((m) => {
+              const num = parseInt(m.replace(/\D/g, ''), 10);
+              if (num > maxEnq) maxEnq = num;
+            });
+          } else {
+            if (!val.includes('-AP-')) {
+              const matches = val.match(/EN(?:R|Q)?-\s*(\d+)/gi) || [];
+              matches.forEach((m) => {
+                const num = parseInt(m.replace(/\D/g, ''), 10);
+                if (num > maxEnq) maxEnq = num;
+              });
+            }
+          }
         });
       });
     });
@@ -162,10 +176,18 @@ export class SheetsService {
       sh.eachRow((row) => {
         row.eachCell((cell) => {
           const val = clean(cell.value);
-          const m = val.match(/AELPL\/26-27\/(\d+)$/i);
-          if (m) {
-            const num = parseInt(m[1], 10);
-            if (num > maxQuo) maxQuo = num;
+          if (targetCompany === 'AMBICA_PANELS') {
+            const m = val.match(/APIPL\/26-27\/(\d+)$/i);
+            if (m) {
+              const num = parseInt(m[1], 10);
+              if (num > maxQuo) maxQuo = num;
+            }
+          } else {
+            const m = val.match(/AELPL\/26-27\/(\d+)$/i);
+            if (m) {
+              const num = parseInt(m[1], 10);
+              if (num > maxQuo) maxQuo = num;
+            }
           }
         });
       });
@@ -177,10 +199,18 @@ export class SheetsService {
       ordSh.eachRow((row) => {
         row.eachCell((cell) => {
           const val = clean(cell.value);
-          const m = val.match(/AE\/26-27\/O(\d+)$/i);
-          if (m) {
-            const num = parseInt(m[1], 10);
-            if (num > maxOrd) maxOrd = num;
+          if (targetCompany === 'AMBICA_PANELS') {
+            const m = val.match(/AP\/26-27\/O(\d+)$/i);
+            if (m) {
+              const num = parseInt(m[1], 10);
+              if (num > maxOrd) maxOrd = num;
+            }
+          } else {
+            const m = val.match(/AE\/26-27\/O(\d+)$/i);
+            if (m) {
+              const num = parseInt(m[1], 10);
+              if (num > maxOrd) maxOrd = num;
+            }
           }
         });
       });
@@ -192,19 +222,27 @@ export class SheetsService {
       piSh.eachRow((row) => {
         row.eachCell((cell) => {
           const val = clean(cell.value);
-          const m = val.match(/AELPL\/26-27\/(\d+)$/i);
-          if (m) {
-            const num = parseInt(m[1], 10);
-            if (num > maxPI) maxPI = num;
+          if (targetCompany === 'AMBICA_PANELS') {
+            const m = val.match(/APIPL\/26-27\/(\d+)$/i);
+            if (m) {
+              const num = parseInt(m[1], 10);
+              if (num > maxPI) maxPI = num;
+            }
+          } else {
+            const m = val.match(/AELPL\/26-27\/(\d+)$/i);
+            if (m) {
+              const num = parseInt(m[1], 10);
+              if (num > maxPI) maxPI = num;
+            }
           }
         });
       });
     }
 
-    const nextEnquiryNo = `${config.prefixes.enquiry}${String(maxEnq + 1).padStart(6, '0')}`;
-    const nextQuotationNo = `${config.prefixes.quotation}${String(Math.max(maxQuo + 1, 6)).padStart(3, '0')}`;
-    const nextOrderNo = `${config.prefixes.order}${maxOrd + 1}`;
-    const nextPINo = `${config.prefixes.pi}${String(Math.max(maxPI + 1, 6)).padStart(3, '0')}`;
+    const nextEnquiryNo = `${profile.prefixes.enquiry}${String(maxEnq + 1).padStart(6, '0')}`;
+    const nextQuotationNo = `${profile.prefixes.quotation}${String(Math.max(maxQuo + 1, 6)).padStart(3, '0')}`;
+    const nextOrderNo = `${profile.prefixes.order}${maxOrd + 1}`;
+    const nextPINo = `${profile.prefixes.pi}${String(Math.max(maxPI + 1, 6)).padStart(3, '0')}`;
 
     return {
       historicalEnquiries: enquiries.length,
@@ -469,7 +507,7 @@ export class SheetsService {
   // ==========================================
   // ENQUIRIES (ENQUIRIES & ENQUIRY_ITEMS)
   // ==========================================
-  public static async getEnquiries(search?: string, status?: string): Promise<Enquiry[]> {
+  public static async getEnquiries(search?: string, status?: string, company?: CompanyEntity | 'ALL'): Promise<Enquiry[]> {
     await this.init();
     const sheet = this.workbook!.getWorksheet('ENQUIRIES');
     if (!sheet) return [];
@@ -486,6 +524,10 @@ export class SheetsService {
 
       const currentStatus = clean(row.getCell(10).value) || 'Open';
       if (st && currentStatus.toLowerCase() !== st) return;
+
+      const compTag = clean(row.getCell(166).value);
+      const entity = resolveCompanyEntity(compTag || id);
+      if (company && company !== 'ALL' && entity !== company) return;
 
       const allSummary = clean(row.getCell(12).value);
       const items = parseItemsSummary(allSummary);
@@ -517,6 +559,7 @@ export class SheetsService {
         remarks: clean(row.getCell(11).value),
         items,
         allSummary: items.map((it) => `${it.description} | Qty: ${it.qty}${it.unitPrice ? ` | Rate: ${it.unitPrice}` : ''}${it.hsn ? ` | HSN: ${it.hsn}` : ''}`).join(' ; '),
+        company: entity,
       };
 
       if (
@@ -552,6 +595,7 @@ export class SheetsService {
     status?: string;
     remarks?: string;
     items: DocumentItem[];
+    company?: CompanyEntity;
   }): Promise<Enquiry> {
     await this.init();
     const sheet = this.workbook!.getWorksheet('ENQUIRIES');
@@ -569,6 +613,7 @@ export class SheetsService {
 
     let enqId = data.id?.trim();
     let isUpdate = false;
+    const targetCompany: CompanyEntity = data.company || resolveCompanyEntity(enqId || '');
 
     if (enqId) {
       const existing = await this.getEnquiryById(enqId);
@@ -576,7 +621,7 @@ export class SheetsService {
     }
 
     if (!isUpdate || !enqId) {
-      // Allocate atomic next enquiry number scanning across all sheets
+      // Allocate atomic next enquiry number scanning across all sheets for targetCompany
       let maxNum = 0;
       ['ENQUIRIES', 'ENQUIRY_ITEMS', 'QUOTATIONS', 'ORDERS', 'PI', '_DOC_LOG', 'ENQUIRY DESK'].forEach((sname) => {
         const sh = this.workbook!.getWorksheet(sname);
@@ -584,15 +629,25 @@ export class SheetsService {
         sh.eachRow((row) => {
           row.eachCell((cell) => {
             const val = clean(cell.value);
-            const matches = val.match(/EN(?:R|Q)?-\s*(\d+)/gi) || [];
-            matches.forEach((m) => {
-              const num = parseInt(m.replace(/\D/g, ''), 10);
-              if (num > maxNum) maxNum = num;
-            });
+            if (targetCompany === 'AMBICA_PANELS') {
+              const matches = val.match(/EN(?:R|Q)?-AP-\s*(\d+)/gi) || [];
+              matches.forEach((m) => {
+                const num = parseInt(m.replace(/\D/g, ''), 10);
+                if (num > maxNum) maxNum = num;
+              });
+            } else {
+              if (!val.includes('-AP-')) {
+                const matches = val.match(/EN(?:R|Q)?-\s*(\d+)/gi) || [];
+                matches.forEach((m) => {
+                  const num = parseInt(m.replace(/\D/g, ''), 10);
+                  if (num > maxNum) maxNum = num;
+                });
+              }
+            }
           });
         });
       });
-      enqId = await SequenceService.getNextEnquiryNumber(maxNum);
+      enqId = await SequenceService.getNextEnquiryNumber(maxNum, targetCompany);
     }
 
     const summaryStr = data.items.map((it) => `${it.description.trim()} | Qty: ${it.qty}${it.unitPrice ? ` | Rate: ${it.unitPrice}` : ''}${it.hsn ? ` | HSN: ${it.hsn}` : ''}`).join(' ; ');
@@ -632,6 +687,7 @@ export class SheetsService {
             row.getCell(priceCol).value = '';
             row.getCell(amtCol).value = '';
           }
+          row.getCell(166).value = targetCompany;
           row.commit();
         }
       });
@@ -665,6 +721,11 @@ export class SheetsService {
           rowValues.push('', '', '', '', '', '', '');
         }
       }
+
+      while (rowValues.length < 165) {
+        rowValues.push('');
+      }
+      rowValues[165] = targetCompany;
 
       const newRow = sheet.addRow(rowValues);
       newRow.commit();
@@ -728,6 +789,7 @@ export class SheetsService {
       remarks: data.remarks,
       items: data.items,
       allSummary: summaryStr,
+      company: targetCompany,
     };
     FirestoreService.syncRecord('enquiries', resultEnquiry.id, resultEnquiry).catch(() => {});
     return resultEnquiry;
@@ -736,7 +798,7 @@ export class SheetsService {
   // ==========================================
   // ORDERS (ORDERS & ORDER_ITEMS)
   // ==========================================
-  public static async getOrders(search?: string): Promise<Order[]> {
+  public static async getOrders(search?: string, company?: CompanyEntity | 'ALL'): Promise<Order[]> {
     await this.init();
     const sheet = this.workbook!.getWorksheet('ORDERS');
     if (!sheet) return [];
@@ -749,6 +811,10 @@ export class SheetsService {
       const id = clean(row.getCell(1).value);
       const customer = clean(row.getCell(3).value) || clean(row.getCell(164).value);
       if (!id || !customer) return;
+
+      const compTag = clean(row.getCell(166).value);
+      const entity = resolveCompanyEntity(compTag || id);
+      if (company && company !== 'ALL' && entity !== company) return;
 
       const allSummary = clean(row.getCell(15).value);
       const items = parseItemsSummary(allSummary);
@@ -782,6 +848,7 @@ export class SheetsService {
         remarks: clean(row.getCell(165).value),
         items,
         allSummary: items.map((it) => `${it.description} | Qty: ${it.qty}${it.unitPrice ? ` | Rate: ${it.unitPrice}` : ''}${it.hsn ? ` | HSN: ${it.hsn}` : ''}`).join(' ; '),
+        company: entity,
       };
 
       if (!s || order.id.toLowerCase().includes(s) || order.customer.toLowerCase().includes(s)) {
@@ -806,13 +873,19 @@ export class SheetsService {
       throw new Error(`Enquiry ${enquiryId} has already been converted into Order ${duplicate.id}.`);
     }
 
+    const targetCompany: CompanyEntity = enquiry.company || resolveCompanyEntity(enquiry.id);
     let maxOrd = 0;
     existingOrders.forEach((o) => {
-      const m = o.id.match(/AE\/26-27\/O(\d+)$/i);
-      if (m) maxOrd = Math.max(maxOrd, parseInt(m[1], 10));
+      if (targetCompany === 'AMBICA_PANELS') {
+        const m = o.id.match(/AP\/26-27\/O(\d+)$/i);
+        if (m) maxOrd = Math.max(maxOrd, parseInt(m[1], 10));
+      } else {
+        const m = o.id.match(/AE\/26-27\/O(\d+)$/i);
+        if (m) maxOrd = Math.max(maxOrd, parseInt(m[1], 10));
+      }
     });
 
-    const orderId = await SequenceService.getNextOrderNumber(maxOrd);
+    const orderId = await SequenceService.getNextOrderNumber(maxOrd, targetCompany);
     const orderDate = new Date().toISOString().split('T')[0];
     const summaryStr = enquiry.items.map((it) => `${it.description} | Qty: ${it.qty}${it.unitPrice ? ` | Rate: ${it.unitPrice}` : ''}${it.hsn ? ` | HSN: ${it.hsn}` : ''}`).join(' ; ');
 
@@ -853,7 +926,8 @@ export class SheetsService {
       enquiryId, // Source Group ID
       orderDate, // Date
       enquiry.customer, // Customer
-      enquiry.remarks || '' // Remarks
+      enquiry.remarks || '', // Remarks
+      targetCompany // Metadata company tag (col 166)
     );
 
     const newRow = sheet.addRow(rowValues);
@@ -889,6 +963,7 @@ export class SheetsService {
       sheetFileId: '',
       sheetUrl: '',
       pdfUrl: '',
+      company: targetCompany,
     });
 
     await this.saveWorkbook();
@@ -908,6 +983,7 @@ export class SheetsService {
       status: 'Open',
       items: enquiry.items,
       allSummary: summaryStr,
+      company: targetCompany,
     };
     FirestoreService.syncRecord('orders', resultOrder.id, resultOrder).catch(() => {});
     return resultOrder;
@@ -928,7 +1004,7 @@ export class SheetsService {
   // ==========================================
   // QUOTATIONS
   // ==========================================
-  public static async getQuotations(search?: string): Promise<Quotation[]> {
+  public static async getQuotations(search?: string, company?: CompanyEntity | 'ALL'): Promise<Quotation[]> {
     await this.init();
     const sheet = this.workbook!.getWorksheet('QUOTATIONS');
     if (!sheet) return [];
@@ -941,6 +1017,10 @@ export class SheetsService {
       const id = clean(row.getCell(1).value);
       const customer = clean(row.getCell(3).value);
       if (!id || !customer || id.toLowerCase() === 'doc no' || id.toLowerCase() === 'document id') return;
+
+      const compTag = clean(row.getCell(166).value);
+      const entity = resolveCompanyEntity(compTag || id);
+      if (company && company !== 'ALL' && entity !== company) return;
 
       const allSummary = clean(row.getCell(14).value);
       const items = parseItemsSummary(allSummary);
@@ -969,6 +1049,7 @@ export class SheetsService {
         reference: clean(row.getCell(13).value),
         items,
         allSummary: items.map((it) => `${it.description} | Qty: ${it.qty}${it.unitPrice ? ` | Rate: ${it.unitPrice}` : ''}${it.hsn ? ` | HSN: ${it.hsn}` : ''}`).join(' ; '),
+        company: entity,
       };
 
       if (!s || qtn.id.toLowerCase().includes(s) || qtn.customer.toLowerCase().includes(s)) {
@@ -984,6 +1065,9 @@ export class SheetsService {
     const sheet = this.workbook!.getWorksheet('QUOTATIONS');
     const itemsSheet = this.workbook!.getWorksheet('QUOTATION_ITEMS');
     if (!sheet) throw new Error('Sheet QUOTATIONS not found');
+
+    const targetCompany: CompanyEntity = qtn.company || resolveCompanyEntity(qtn.id);
+    qtn.company = targetCompany;
 
     const summaryStr = qtn.items.map((it) => `${it.description} | Qty: ${it.qty}${it.unitPrice ? ` | Rate: ${it.unitPrice}` : ''}${it.hsn ? ` | HSN: ${it.hsn}` : ''}`).join(' ; ');
     const rowValues: any[] = [
@@ -1014,6 +1098,9 @@ export class SheetsService {
     }
 
     rowValues.push('', '', '', '', '', summaryStr, qtn.sourceEnquiryId);
+    while (rowValues.length < 165) rowValues.push('');
+    rowValues[165] = targetCompany;
+
     const newRow = sheet.addRow(rowValues);
     newRow.commit();
 
@@ -1048,7 +1135,7 @@ export class SheetsService {
   // ==========================================
   // PROFORMA INVOICES (PI)
   // ==========================================
-  public static async getPIs(search?: string): Promise<ProformaInvoice[]> {
+  public static async getPIs(search?: string, company?: CompanyEntity | 'ALL'): Promise<ProformaInvoice[]> {
     await this.init();
     const sheet = this.workbook!.getWorksheet('PI');
     if (!sheet) return [];
@@ -1061,6 +1148,10 @@ export class SheetsService {
       const id = clean(row.getCell(1).value);
       const customer = clean(row.getCell(3).value);
       if (!id || !customer || id.toLowerCase() === 'doc no' || id.toLowerCase() === 'document id') return;
+
+      const compTag = clean(row.getCell(166).value);
+      const entity = resolveCompanyEntity(compTag || id);
+      if (company && company !== 'ALL' && entity !== company) return;
 
       const allSummary = clean(row.getCell(19).value);
       const items = parseItemsSummary(allSummary);
@@ -1091,6 +1182,7 @@ export class SheetsService {
         orderDate: clean(row.getCell(18).value),
         items,
         allSummary: items.map((it) => `${it.description} | Qty: ${it.qty}${it.unitPrice ? ` | Rate: ${it.unitPrice}` : ''}${it.hsn ? ` | HSN: ${it.hsn}` : ''}`).join(' ; '),
+        company: entity,
       };
 
       if (!s || pi.id.toLowerCase().includes(s) || pi.customer.toLowerCase().includes(s)) {
@@ -1106,6 +1198,9 @@ export class SheetsService {
     const sheet = this.workbook!.getWorksheet('PI');
     const itemsSheet = this.workbook!.getWorksheet('PI_ITEMS');
     if (!sheet) throw new Error('Sheet PI not found');
+
+    const targetCompany: CompanyEntity = pi.company || resolveCompanyEntity(pi.id);
+    pi.company = targetCompany;
 
     const summaryStr = pi.items.map((it) => `${it.description} | Qty: ${it.qty}${it.unitPrice ? ` | Rate: ${it.unitPrice}` : ''}${it.hsn ? ` | HSN: ${it.hsn}` : ''}`).join(' ; ');
     const rowValues: any[] = [
@@ -1141,6 +1236,9 @@ export class SheetsService {
     }
 
     rowValues.push('', '', '', '', '', summaryStr);
+    while (rowValues.length < 165) rowValues.push('');
+    rowValues[165] = targetCompany;
+
     const newRow = sheet.addRow(rowValues);
     newRow.commit();
 
@@ -1174,7 +1272,7 @@ export class SheetsService {
   // ==========================================
   // DOCUMENT HISTORY (_DOC_LOG)
   // ==========================================
-  public static async getDocLog(search?: string, type?: string): Promise<DocLogEntry[]> {
+  public static async getDocLog(search?: string, type?: string, company?: CompanyEntity | 'ALL'): Promise<DocLogEntry[]> {
     await this.init();
     const sheet = this.workbook!.getWorksheet('_DOC_LOG');
     if (!sheet) return [];
@@ -1188,6 +1286,10 @@ export class SheetsService {
       const docNo = clean(row.getCell(3).value);
       if (!docNo) return;
 
+      const compTag = clean(row.getCell(9).value);
+      const entity = resolveCompanyEntity(compTag || docNo);
+      if (company && company !== 'ALL' && entity !== company) return;
+
       const docType = (clean(row.getCell(2).value) || 'QUOTATION').toUpperCase() as any;
       if (t && docType !== t) return;
 
@@ -1200,6 +1302,7 @@ export class SheetsService {
         sheetFileId: clean(row.getCell(6).value),
         sheetUrl: clean(row.getCell(7).value),
         pdfUrl: clean(row.getCell(8).value),
+        company: entity,
       };
 
       if (
@@ -1220,6 +1323,8 @@ export class SheetsService {
     const sheet = this.workbook!.getWorksheet('_DOC_LOG');
     if (!sheet) return;
 
+    entry.company = entry.company || resolveCompanyEntity(entry.documentNo);
+
     // Check if entry already exists (upsert)
     let found = false;
     sheet.eachRow((row, rowNumber) => {
@@ -1234,6 +1339,7 @@ export class SheetsService {
         if (entry.sheetFileId) row.getCell(6).value = entry.sheetFileId;
         if (entry.sheetUrl) row.getCell(7).value = entry.sheetUrl;
         if (entry.pdfUrl) row.getCell(8).value = entry.pdfUrl;
+        row.getCell(9).value = entry.company;
         row.commit();
         found = true;
       }
@@ -1249,6 +1355,7 @@ export class SheetsService {
         entry.sheetFileId || '',
         entry.sheetUrl || '',
         entry.pdfUrl || '',
+        entry.company,
       ]);
       row.commit();
     }

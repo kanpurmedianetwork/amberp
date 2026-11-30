@@ -20,8 +20,9 @@ import {
 } from 'lucide-react';
 import { Header } from '../../../components/layout/Header';
 import { apiRequest } from '../../../lib/api';
-import { Customer, Product, DocumentItem, DashboardStats } from '../../../types';
+import { Customer, Product, DocumentItem, DashboardStats, CompanyEntity } from '../../../types';
 import { useAuth } from '../../../lib/auth-context';
+import { useCompany, COMPANY_PROFILES } from '../../../lib/company-context';
 
 function getSuggestedHsn(desc: string): string {
   const d = (desc || '').toLowerCase();
@@ -180,7 +181,9 @@ function getSuggestedHsn(desc: string): string {
 export default function NewEnquiryPage() {
   const router = useRouter();
   const { user } = useAuth();
+  const { activeCompany } = useCompany();
 
+  const [targetCompany, setTargetCompany] = useState<CompanyEntity>(activeCompany);
   const [customers, setCustomers] = useState<Customer[]>([]);
   const [products, setProducts] = useState<Product[]>([]);
   const [nextId, setNextId] = useState('...');
@@ -207,12 +210,17 @@ export default function NewEnquiryPage() {
   const [successMsg, setSuccessMsg] = useState('');
   const [generatedQuote, setGeneratedQuote] = useState<{ docNo: string; viewUrl: string; excelUrl: string } | null>(null);
 
+  // Sync with activeCompany
   useEffect(() => {
-    // Load customers, active products, and next enquiry number
+    setTargetCompany(activeCompany);
+  }, [activeCompany]);
+
+  useEffect(() => {
+    // Load customers, active products, and next enquiry number scoped to targetCompany
     Promise.all([
       apiRequest<{ customers: Customer[] }>('/customers'),
       apiRequest<{ products: Product[] }>('/products?active=true'),
-      apiRequest<DashboardStats>('/dashboard'),
+      apiRequest<DashboardStats>(`/dashboard?company=${targetCompany}`),
     ])
       .then(([cRes, pRes, dRes]) => {
         setCustomers(cRes.customers);
@@ -220,7 +228,7 @@ export default function NewEnquiryPage() {
         setNextId(dRes.nextEnquiryNo);
       })
       .catch((err) => console.error('Failed to load initial data:', err));
-  }, []);
+  }, [targetCompany]);
 
   // Customer Selection Auto-fill
   const handleCustomerChange = (custName: string) => {
@@ -309,6 +317,7 @@ export default function NewEnquiryPage() {
       const res = await apiRequest<{ enquiry: any; message: string }>('/enquiries', {
         method: 'POST',
         body: JSON.stringify({
+          company: targetCompany,
           customer,
           contactPerson,
           assignedPerson: assignedPerson || user?.name,
@@ -353,19 +362,68 @@ export default function NewEnquiryPage() {
     }
   };
 
+  const isPanels = targetCompany === 'AMBICA_PANELS';
+  const profile = COMPANY_PROFILES[targetCompany];
+
   return (
     <div>
       <Header
         title="Create New Enquiry"
-        subtitle={`Sequential Allocation: ${nextId} — Ambica Engineers 2026-2027`}
+        subtitle={`Sequential Allocation: ${nextId} — ${profile.brandTitle} 2026-2027`}
       />
 
       <main className="p-6 max-w-5xl space-y-6">
+        {/* Operating Entity Selector */}
+        <div className="bg-white rounded-lg border border-slate-200 p-4 shadow-sm">
+          <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-2">
+            Target Operating Entity *
+          </label>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <button
+              type="button"
+              onClick={() => setTargetCompany('AMBICA_ENGINEERS')}
+              className={`flex items-center gap-3 p-3 rounded-lg border text-left transition-all ${
+                targetCompany === 'AMBICA_ENGINEERS'
+                  ? 'border-orange-500 bg-orange-50/70 ring-2 ring-orange-500/20'
+                  : 'border-slate-200 hover:border-slate-300 bg-white'
+              }`}
+            >
+              <div className="w-8 h-8 rounded bg-orange-600 text-white font-extrabold flex items-center justify-center text-xs shadow-sm">
+                AE
+              </div>
+              <div>
+                <div className="font-bold text-xs text-slate-900">Ambica Engineers & Lubricants Ltd.</div>
+                <div className="text-[10px] text-slate-500 font-mono">ENR-26-27-xxxx • Industrial Lubricants & Machinery</div>
+              </div>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setTargetCompany('AMBICA_PANELS')}
+              className={`flex items-center gap-3 p-3 rounded-lg border text-left transition-all ${
+                targetCompany === 'AMBICA_PANELS'
+                  ? 'border-indigo-500 bg-indigo-50/70 ring-2 ring-indigo-500/20'
+                  : 'border-slate-200 hover:border-slate-300 bg-white'
+              }`}
+            >
+              <div className="w-8 h-8 rounded bg-indigo-600 text-white font-extrabold flex items-center justify-center text-xs shadow-sm">
+                AP
+              </div>
+              <div>
+                <div className="font-bold text-xs text-slate-900">Ambica Panels (India) Pvt. Ltd.</div>
+                <div className="text-[10px] text-slate-500 font-mono">ENR-AP-26-27-xxxx • Architectural Panels & Surfaces</div>
+              </div>
+            </button>
+          </div>
+        </div>
+
         {/* Modern Enterprise Notice */}
-        <div className="bg-orange-50 border border-orange-200 rounded-lg p-3.5 flex items-start gap-3">
-          <AlertCircle className="w-5 h-5 text-orange-600 flex-shrink-0 mt-0.5" />
-          <div className="text-xs text-orange-950 leading-relaxed">
-            <span className="font-bold">Enterprise Quotation Builder:</span>
+        <div className={`border rounded-lg p-3.5 flex items-start gap-3 ${
+          isPanels ? 'bg-indigo-50 border-indigo-200 text-indigo-950' : 'bg-orange-50 border-orange-200 text-orange-950'
+        }`}>
+          <AlertCircle className={`w-5 h-5 flex-shrink-0 mt-0.5 ${isPanels ? 'text-indigo-600' : 'text-orange-600'}`} />
+          <div className="text-xs leading-relaxed">
+            <span className="font-bold">Enterprise Quotation Builder ({profile.fullName}):</span>
             {' '}Product descriptions automatically autocomplete with live catalog prices. Unit rates, amounts, and 18% GST are calculated in real time and can be customized per line item.
           </div>
         </div>

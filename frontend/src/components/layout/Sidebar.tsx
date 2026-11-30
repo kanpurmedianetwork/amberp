@@ -18,6 +18,8 @@ import {
   ShieldCheck,
 } from 'lucide-react';
 import { useAuth } from '../../lib/auth-context';
+import { useCompany } from '../../lib/company-context';
+import { Building2, Layers, ArrowLeftRight } from 'lucide-react';
 
 const navItems = [
   { name: 'Dashboard', href: '/', icon: LayoutDashboard },
@@ -35,6 +37,7 @@ const navItems = [
 export function Sidebar() {
   const pathname = usePathname();
   const { user, logout } = useAuth();
+  const { activeCompany, setActiveCompany, toggleCompany, companyProfile, isPanels } = useCompany();
 
   const getRoleBadgeColor = (role?: string) => {
     switch (role) {
@@ -55,16 +58,61 @@ export function Sidebar() {
     <aside className="w-64 bg-slate-900 border-r border-slate-800 text-slate-300 flex flex-col flex-shrink-0 h-screen sticky top-0">
       {/* Brand Header */}
       <div className="p-4 border-b border-slate-800 flex items-center gap-3">
-        <div className="w-9 h-9 rounded bg-orange-600 flex items-center justify-center font-black text-white text-lg tracking-wider shadow-md shadow-orange-600/20">
-          AE
+        <div
+          className={`w-9 h-9 rounded flex items-center justify-center font-black text-white text-lg tracking-wider shadow-md transition-colors ${
+            isPanels ? 'bg-indigo-600 shadow-indigo-600/30' : 'bg-orange-600 shadow-orange-600/30'
+          }`}
+        >
+          {companyProfile.monogram}
         </div>
         <div>
           <div className="font-bold text-white text-sm tracking-tight leading-tight">
-            AMBICA ENGINEERS
+            {isPanels ? 'AMBICA PANELS' : 'AMBICA ENGINEERS'}
           </div>
           <div className="text-[10px] text-slate-400 font-mono tracking-widest uppercase">
-            Sales & Document ERP
+            {isPanels ? 'Decorative & Press Plates' : 'Sales & Document ERP'}
           </div>
+        </div>
+      </div>
+
+      {/* Switch Mode Box */}
+      <div className="mx-3 mt-3 p-2 bg-slate-950/80 rounded-lg border border-slate-800">
+        <div className="flex items-center justify-between text-[11px] font-semibold text-slate-400 mb-1.5 px-1">
+          <span className="flex items-center gap-1.5">
+            <Building2 className="w-3.5 h-3.5 text-slate-400" />
+            <span>Switch Entity Mode</span>
+          </span>
+          <button
+            onClick={toggleCompany}
+            className="text-orange-400 hover:text-orange-300 flex items-center gap-1 font-mono text-[10px] transition-colors"
+            title="Toggle between Ambica Engineers and Ambica Panels"
+          >
+            <ArrowLeftRight className="w-3 h-3" /> Toggle
+          </button>
+        </div>
+        <div className="grid grid-cols-2 gap-1 bg-slate-900 p-1 rounded border border-slate-800 text-[11px]">
+          <button
+            type="button"
+            onClick={() => setActiveCompany('AMBICA_ENGINEERS')}
+            className={`py-1 px-1.5 rounded text-center font-bold transition-all ${
+              !isPanels
+                ? 'bg-orange-600 text-white shadow-sm'
+                : 'text-slate-400 hover:text-white hover:bg-slate-800'
+            }`}
+          >
+            Engineers
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveCompany('AMBICA_PANELS')}
+            className={`py-1 px-1.5 rounded text-center font-bold transition-all ${
+              isPanels
+                ? 'bg-indigo-600 text-white shadow-sm'
+                : 'text-slate-400 hover:text-white hover:bg-slate-800'
+            }`}
+          >
+            Panels
+          </button>
         </div>
       </div>
 
@@ -76,15 +124,16 @@ export function Sidebar() {
         {visibleNavItems.map((item) => {
           const isActive = pathname === item.href || (item.href !== '/' && pathname.startsWith(item.href));
           const Icon = item.icon;
-          const visibleNavItems = navItems.filter((item) => !item.adminOnly || user?.role === 'ADMIN');
 
-  return (
+          return (
             <Link
               key={item.name}
               href={item.href}
               className={`flex items-center gap-3 px-3 py-2 rounded-md text-xs font-medium transition-colors ${
                 isActive
-                  ? 'bg-orange-600 text-white font-semibold'
+                  ? isPanels
+                    ? 'bg-indigo-600 text-white font-semibold'
+                    : 'bg-orange-600 text-white font-semibold'
                   : 'text-slate-300 hover:bg-slate-800 hover:text-white'
               }`}
             >
