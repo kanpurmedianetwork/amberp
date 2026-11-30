@@ -24,6 +24,7 @@ import {
 import { Enquiry, DocumentItem, DocumentVersionSnapshot } from '../../types';
 import { apiRequest } from '../../lib/api';
 import { useAuth } from '../../lib/auth-context';
+import { ProductSelect } from '../common/ProductSelect';
 
 export type EnquiryModalTab = 'edit' | 'history' | 'overview';
 
@@ -476,13 +477,23 @@ export function EnquiryModal({
                         <tr key={idx} className="hover:bg-slate-50/60">
                           <td className="px-2.5 py-2 text-center font-mono text-slate-400 font-semibold">{idx + 1}</td>
                           <td className="px-2.5 py-2">
-                            <input
-                              type="text"
-                              required
-                              placeholder="e.g. Stainless Steel Press Plate 8x4 Matt Finish"
+                            <ProductSelect
                               value={item.description}
-                              onChange={(e) => handleItemChange(idx, 'description', e.target.value)}
-                              className="w-full px-2.5 py-1 border border-slate-300 rounded focus:ring-1 focus:ring-orange-500 font-medium"
+                              company={enquiry.company}
+                              onSelectProduct={(prod, suggestedHsn) => {
+                                setItems((prev) => {
+                                  const next = [...prev];
+                                  const currentPrice = prod.defaultPrice && prod.defaultPrice > 0 ? prod.defaultPrice : next[idx].unitPrice || 0;
+                                  next[idx] = {
+                                    ...next[idx],
+                                    description: prod.description,
+                                    unitPrice: currentPrice,
+                                    amount: Math.round((next[idx].qty || 1) * currentPrice * 100) / 100,
+                                    hsn: suggestedHsn || next[idx].hsn || '84799090',
+                                  };
+                                  return next;
+                                });
+                              }}
                             />
                           </td>
                           <td className="px-2.5 py-2">

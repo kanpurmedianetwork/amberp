@@ -19,6 +19,7 @@ import {
   Download,
 } from 'lucide-react';
 import { Header } from '../../../components/layout/Header';
+import { ProductSelect } from '../../../components/common/ProductSelect';
 import { apiRequest } from '../../../lib/api';
 import { Customer, Product, DocumentItem, DashboardStats, CompanyEntity } from '../../../types';
 import { useAuth } from '../../../lib/auth-context';
@@ -589,16 +590,17 @@ export default function NewEnquiryPage() {
 
                   <div className="flex-1 w-full">
                     <label className="block text-[10px] font-semibold text-slate-500 mb-1">
-                      Item Description (Autocomplete from PRODUCT_MASTER) *
+                      Item Description (Select from PRODUCT_MASTER) *
                     </label>
-                    <input
-                      list="product-list"
-                      type="text"
-                      required
-                      placeholder="e.g. Cushion Press Pad 2750x1470x2.1mm"
+                    <ProductSelect
                       value={it.description}
-                      onChange={(e) => handleItemChange(idx, 'description', e.target.value)}
-                      className="w-full px-3 py-1.5 border border-slate-300 rounded text-xs focus:ring-1 focus:ring-orange-500 bg-white"
+                      company={targetCompany}
+                      onSelectProduct={(prod, suggestedHsn) => {
+                        const price = prod.defaultPrice && prod.defaultPrice > 0 ? prod.defaultPrice : it.unitPrice || 0;
+                        handleItemChange(idx, 'description', prod.description);
+                        handleItemChange(idx, 'unitPrice', price);
+                        handleItemChange(idx, 'hsn', suggestedHsn);
+                      }}
                     />
                   </div>
 
