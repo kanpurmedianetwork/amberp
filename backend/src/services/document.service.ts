@@ -953,6 +953,8 @@ export class DocumentService {
       totals: calc.totals,
       logoDataUrl,
       company,
+      version: qtn.version,
+      revisionDate: qtn.lastModifiedAt,
     });
   }
 
@@ -980,6 +982,8 @@ export class DocumentService {
       totals: calc.totals,
       logoDataUrl,
       company,
+      version: pi.version,
+      revisionDate: pi.lastModifiedAt,
     });
   }
 
@@ -1006,6 +1010,8 @@ export class DocumentService {
     };
     logoDataUrl: string;
     company?: CompanyEntity;
+    version?: number;
+    revisionDate?: string;
   }): string {
     const entity: CompanyEntity = data.company || resolveCompanyEntity(data.docNo);
     const profile = getCompanyProfile(entity);
@@ -1094,8 +1100,9 @@ export class DocumentService {
     </div>
     <div style="text-align: right;">
       <table style="width: auto; margin-left: auto;">
-        <tr><td class="label" style="text-align: right; padding-right: 12px;">Quotation</td><td class="val">${data.docNo}</td></tr>
+        <tr><td class="label" style="text-align: right; padding-right: 12px;">Quotation</td><td class="val">${data.docNo}${data.version && data.version > 1 ? ` <span style="background: #e2e8f0; color: #334155; font-size: 9px; padding: 1px 5px; border-radius: 4px; font-weight: 700;">Rev v${data.version}</span>` : ''}</td></tr>
         <tr><td class="label" style="text-align: right; padding-right: 12px;">Quotation Date</td><td class="val">${data.date}</td></tr>
+        ${data.revisionDate ? `<tr><td class="label" style="text-align: right; padding-right: 12px;">Revised On</td><td class="val" style="color: #64748b; font-size: 10px;">${new Date(data.revisionDate).toLocaleDateString('en-GB')}</td></tr>` : ''}
       </table>
     </div>
   </div>
@@ -1228,6 +1235,8 @@ export class DocumentService {
     };
     logoDataUrl: string;
     company?: CompanyEntity;
+    version?: number;
+    revisionDate?: string;
   }): string {
     const entity: CompanyEntity = data.company || resolveCompanyEntity(data.docNo);
     const profile = getCompanyProfile(entity);
@@ -1316,8 +1325,9 @@ export class DocumentService {
     </div>
     <div style="text-align: right;">
       <table style="width: auto; margin-left: auto;">
-        <tr><td class="label" style="text-align: right; padding-right: 12px;">Proforma Invoice</td><td class="val">${data.docNo}</td></tr>
+        <tr><td class="label" style="text-align: right; padding-right: 12px;">Proforma Invoice</td><td class="val">${data.docNo}${data.version && data.version > 1 ? ` <span style="background: #e2e8f0; color: #334155; font-size: 9px; padding: 1px 5px; border-radius: 4px; font-weight: 700;">Rev v${data.version}</span>` : ''}</td></tr>
         <tr><td class="label" style="text-align: right; padding-right: 12px;">Proforma Date</td><td class="val">${data.date}</td></tr>
+        ${data.revisionDate ? `<tr><td class="label" style="text-align: right; padding-right: 12px;">Revised On</td><td class="val" style="color: #64748b; font-size: 10px;">${new Date(data.revisionDate).toLocaleDateString('en-GB')}</td></tr>` : ''}
         <tr><td class="label" style="text-align: right; padding-right: 12px;">Purchase Order</td><td class="val">${data.purchaseOrder}</td></tr>
         <tr><td class="label" style="text-align: right; padding-right: 12px;">Order Date</td><td class="val">${data.orderDate}</td></tr>
       </table>

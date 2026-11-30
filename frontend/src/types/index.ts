@@ -110,6 +110,26 @@ export interface Order {
   company?: CompanyEntity;
 }
 
+export interface DocumentVersionSnapshot {
+  version: number;
+  timestamp: string;
+  modifiedBy: {
+    name: string;
+    email: string;
+    role: string;
+    ip: string;
+  };
+  changeNote?: string;
+  items: DocumentItem[];
+  totals?: {
+    subTotal: number;
+    gstAmount: number;
+    roundOff: number;
+    totalAmount: number;
+    totalInWords?: string;
+  };
+}
+
 export interface Quotation {
   id: string;
   date: string;
@@ -130,6 +150,14 @@ export interface Quotation {
   sheetUrl?: string;
   pdfUrl?: string;
   company?: CompanyEntity;
+  version?: number;
+  versionHistory?: DocumentVersionSnapshot[];
+  lastModifiedAt?: string;
+  lastModifiedByName?: string;
+  lastModifiedByEmail?: string;
+  lastModifiedByRole?: string;
+  lastModifiedByIp?: string;
+  lastChangeNote?: string;
 }
 
 export interface ProformaInvoice {
@@ -155,6 +183,14 @@ export interface ProformaInvoice {
   sheetUrl?: string;
   pdfUrl?: string;
   company?: CompanyEntity;
+  version?: number;
+  versionHistory?: DocumentVersionSnapshot[];
+  lastModifiedAt?: string;
+  lastModifiedByName?: string;
+  lastModifiedByEmail?: string;
+  lastModifiedByRole?: string;
+  lastModifiedByIp?: string;
+  lastChangeNote?: string;
 }
 
 export interface DocLogEntry {

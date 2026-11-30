@@ -43,3 +43,68 @@ quotationRouter.post('/generate', authMiddleware, requireRole(['ADMIN', 'SALES']
     res.status(400).json({ error: err.message || 'Failed to generate quotation.' });
   }
 });
+
+quotationRouter.put('/:id', authMiddleware, requireRole(['ADMIN', 'SALES', 'OPERATIONS']), async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const id = decodeURIComponent(req.params.id);
+    const { items, remarks, changeNote } = req.body;
+    if (!items || !Array.isArray(items) || items.length === 0) {
+      return res.status(400).json({ error: 'Valid items array with at least one item is required.' });
+    }
+
+    const ip = AuditService.getClientIp(req);
+    const userAgent = (req.headers['user-agent'] as string) || 'Unknown Device';
+    const updated = await SheetsService.updateQuotation(
+      id,
+      { items, remarks, changeNote },
+      { name: req.user!.name, email: req.user!.email, role: req.user!.role },
+      ip,
+      userAgent
+    );
+
+    AuditService.recordEdit({
+      user: req.user!,
+      ip,
+      action: 'UPDATE',
+      entityType: 'QUOTATION',
+      entityId: id,
+      details: `Updated Quotation to v${updated.version || 2}: ${changeNote || 'Price update & item changes'} (${updated.items.length} items)`,
+      userAgent,
+      company: updated.company,
+    }).catch(() => {});
+
+    res.json({
+      message: `Quotation ${id} updated successfully (v${updated.version || 2}).`,
+      quotation: updated,
+    });
+  } catch (err: any) {
+    res.status(400).json({ error: err.message || 'Failed to update quotation.' });
+  }
+});
+
+quotationRouter.get('/:id/history', authMiddleware, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const id = decodeURIComponent(req.params.id);
+    const quotations = await SheetsService.getQuotations();
+    const qtn = quotations.find((q) => q.id.toLowerCase() === id.toLowerCase());
+    if (!qtn) {
+      return res.status(404).json({ error: 'Quotation not found.' });
+    }
+    res.json({
+      id: qtn.id,
+      version: qtn.version || 1,
+      currentItems: qtn.items,
+      lastModified: {
+        by: qtn.lastModifiedByName,
+        email: qtn.lastModifiedByEmail,
+        role: qtn.lastModifiedByRole,
+        ip: qtn.lastModifiedByIp,
+        at: qtn.lastModifiedAt,
+        note: qtn.lastChangeNote,
+      },
+      versionHistory: qtn.versionHistory || [],
+    });
+  } catch (err: any) {
+    res.status(500).json({ error: err.message || 'Failed to fetch quotation history.' });
+  }
+});

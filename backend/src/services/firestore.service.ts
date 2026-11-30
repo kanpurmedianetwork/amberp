@@ -1,6 +1,6 @@
 import { initializeApp, getApps, getApp } from 'firebase/app';
 import { getAuth, signInWithEmailAndPassword } from 'firebase/auth';
-import { getFirestore, doc, setDoc, getDocs, collection, Firestore } from 'firebase/firestore';
+import { getFirestore, doc, setDoc, getDoc, getDocs, collection, Firestore } from 'firebase/firestore';
 
 const firebaseConfig = {
   apiKey: 'AIzaSyBZd0FTAP6GJ_eTXNhqMzRd5BDPGslGA6g',
@@ -44,6 +44,35 @@ export class FirestoreService {
     } catch (err: any) {
       console.warn(`[Firestore] Failed to sync document to ${collectionName}/${id}:`, err.message);
     }
+  }
+
+  public static async getRecord(collectionName: string, id: string): Promise<any | null> {
+    try {
+      await this.init();
+      if (!this.db) return null;
+      const cleanId = String(id).replace(/[\/\\]/g, '_').trim();
+      const ref = doc(this.db, collectionName, cleanId);
+      const snap = await getDoc(ref);
+      return snap.exists() ? snap.data() : null;
+    } catch (err: any) {
+      console.warn(`[Firestore] Failed to get document ${collectionName}/${id}:`, err.message);
+      return null;
+    }
+  }
+
+  public static async getRecords(collectionName: string): Promise<Record<string, any>> {
+    const map: Record<string, any> = {};
+    try {
+      await this.init();
+      if (!this.db) return map;
+      const snap = await getDocs(collection(this.db, collectionName));
+      snap.forEach((d) => {
+        map[d.id] = d.data();
+      });
+    } catch (err: any) {
+      console.warn(`[Firestore] Failed to get records from ${collectionName}:`, err.message);
+    }
+    return map;
   }
 
   public static async getAuditLogsFromDocLogs(): Promise<{

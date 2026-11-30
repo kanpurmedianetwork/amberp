@@ -14,6 +14,7 @@ import {
   DocLogEntry,
   DashboardStats,
   DocumentItem,
+  DocumentVersionSnapshot,
   CompanyEntity,
 } from '../types';
 import { SequenceService } from './sequence.service';
@@ -1090,6 +1091,11 @@ export class SheetsService {
     const sheet = this.workbook!.getWorksheet('QUOTATIONS');
     if (!sheet) return [];
 
+    let firestoreMap: Record<string, any> = {};
+    try {
+      firestoreMap = await FirestoreService.getRecords('quotations');
+    } catch (e) {}
+
     const quotations: Quotation[] = [];
     const s = (search || '').toLowerCase().trim();
 
@@ -1102,6 +1108,9 @@ export class SheetsService {
       const compTag = clean(row.getCell(166).value);
       const entity = resolveCompanyEntity(compTag || id);
       if (company && company !== 'ALL' && entity !== company) return;
+
+      const cleanKey = id.replace(/[\/\\]/g, '_').trim();
+      const fsData = firestoreMap[cleanKey];
 
       const allSummary = clean(row.getCell(14).value);
       let items = parseItemsSummary(allSummary);
@@ -1127,6 +1136,10 @@ export class SheetsService {
         });
       }
 
+      if (fsData?.items && fsData?.items.length > 0 && fsData?.version && fsData.version > 1) {
+        items = fsData.items;
+      }
+
       const qtn: Quotation = {
         id,
         date: clean(row.getCell(2).value) || new Date().toISOString().split('T')[0],
@@ -1139,11 +1152,21 @@ export class SheetsService {
         phone: clean(row.getCell(9).value),
         email: clean(row.getCell(10).value),
         status: clean(row.getCell(11).value) || 'GENERATED',
-        remarks: clean(row.getCell(12).value),
+        remarks: fsData?.remarks || clean(row.getCell(12).value),
         reference: clean(row.getCell(13).value),
         items,
-        allSummary: items.map((it) => `${it.description} | Qty: ${it.qty}${it.unitPrice ? ` | Rate: ${it.unitPrice}` : ''}${it.hsn ? ` | HSN: ${it.hsn}` : ''}`).join(' ; '),
+        allSummary: (fsData?.allSummary && fsData?.version > 1)
+          ? fsData.allSummary
+          : items.map((it) => `${it.description} | Qty: ${it.qty}${it.unitPrice ? ` | Rate: ${it.unitPrice}` : ''}${it.hsn ? ` | HSN: ${it.hsn}` : ''}`).join(' ; '),
         company: entity,
+        version: fsData?.version || 1,
+        versionHistory: fsData?.versionHistory || [],
+        lastModifiedAt: fsData?.lastModifiedAt,
+        lastModifiedByName: fsData?.lastModifiedByName,
+        lastModifiedByEmail: fsData?.lastModifiedByEmail,
+        lastModifiedByRole: fsData?.lastModifiedByRole,
+        lastModifiedByIp: fsData?.lastModifiedByIp,
+        lastChangeNote: fsData?.lastChangeNote,
       };
 
       if (!s || qtn.id.toLowerCase().includes(s) || qtn.customer.toLowerCase().includes(s)) {
@@ -1240,6 +1263,11 @@ export class SheetsService {
     const sheet = this.workbook!.getWorksheet('PI');
     if (!sheet) return [];
 
+    let firestoreMap: Record<string, any> = {};
+    try {
+      firestoreMap = await FirestoreService.getRecords('pis');
+    } catch (e) {}
+
     const pis: ProformaInvoice[] = [];
     const s = (search || '').toLowerCase().trim();
 
@@ -1252,6 +1280,9 @@ export class SheetsService {
       const compTag = clean(row.getCell(166).value);
       const entity = resolveCompanyEntity(compTag || id);
       if (company && company !== 'ALL' && entity !== company) return;
+
+      const cleanKey = id.replace(/[\/\\]/g, '_').trim();
+      const fsData = firestoreMap[cleanKey];
 
       const allSummary = clean(row.getCell(19).value);
       let items = parseItemsSummary(allSummary);
@@ -1277,6 +1308,10 @@ export class SheetsService {
         });
       }
 
+      if (fsData?.items && fsData?.items.length > 0 && fsData?.version && fsData.version > 1) {
+        items = fsData.items;
+      }
+
       const pi: ProformaInvoice = {
         id,
         date: clean(row.getCell(2).value) || new Date().toISOString().split('T')[0],
@@ -1290,12 +1325,22 @@ export class SheetsService {
         email: clean(row.getCell(10).value),
         transportVia: clean(row.getCell(11).value),
         status: clean(row.getCell(12).value) || 'GENERATED',
-        remarks: clean(row.getCell(13).value),
+        remarks: fsData?.remarks || clean(row.getCell(13).value),
         purchaseOrder: clean(row.getCell(17).value),
         orderDate: clean(row.getCell(18).value),
         items,
-        allSummary: items.map((it) => `${it.description} | Qty: ${it.qty}${it.unitPrice ? ` | Rate: ${it.unitPrice}` : ''}${it.hsn ? ` | HSN: ${it.hsn}` : ''}`).join(' ; '),
+        allSummary: (fsData?.allSummary && fsData?.version > 1)
+          ? fsData.allSummary
+          : items.map((it) => `${it.description} | Qty: ${it.qty}${it.unitPrice ? ` | Rate: ${it.unitPrice}` : ''}${it.hsn ? ` | HSN: ${it.hsn}` : ''}`).join(' ; '),
         company: entity,
+        version: fsData?.version || 1,
+        versionHistory: fsData?.versionHistory || [],
+        lastModifiedAt: fsData?.lastModifiedAt,
+        lastModifiedByName: fsData?.lastModifiedByName,
+        lastModifiedByEmail: fsData?.lastModifiedByEmail,
+        lastModifiedByRole: fsData?.lastModifiedByRole,
+        lastModifiedByIp: fsData?.lastModifiedByIp,
+        lastChangeNote: fsData?.lastChangeNote,
       };
 
       if (!s || pi.id.toLowerCase().includes(s) || pi.customer.toLowerCase().includes(s)) {
@@ -1385,7 +1430,273 @@ export class SheetsService {
     }
 
     await this.saveWorkbook();
+    FirestoreService.syncRecord('pis', pi.id, pi).catch(() => {});
     FirestoreService.syncRecord('proformaInvoices', pi.id, pi).catch(() => {});
+  }
+
+  public static async updateQuotation(
+    id: string,
+    data: { items: DocumentItem[]; remarks?: string; changeNote?: string },
+    user: { name: string; email: string; role: string },
+    ip: string,
+    userAgent: string
+  ): Promise<Quotation> {
+    await this.init();
+    const quotations = await this.getQuotations();
+    const existing = quotations.find((q) => q.id.toLowerCase() === id.toLowerCase());
+    if (!existing) throw new Error(`Quotation ${id} not found.`);
+
+    if (!data.items || data.items.length === 0) {
+      throw new Error('At least one item is required.');
+    }
+
+    const { DocumentService } = await import('./document.service');
+    const calc = await DocumentService.enrichItemsWithCalculations(data.items);
+    const updatedItems = calc.items;
+    const currentVersion = existing.version || 1;
+
+    const prevSnapshot: DocumentVersionSnapshot = {
+      version: currentVersion,
+      timestamp: existing.lastModifiedAt || existing.date,
+      modifiedBy: {
+        name: existing.lastModifiedByName || existing.assignedPerson || 'Initial Author',
+        email: existing.lastModifiedByEmail || '',
+        role: existing.lastModifiedByRole || 'SALES',
+        ip: existing.lastModifiedByIp || '127.0.0.1',
+      },
+      changeNote: existing.lastChangeNote || (currentVersion === 1 ? 'Initial Generated Version' : `Revision ${currentVersion}`),
+      items: existing.items,
+      totals: {
+        subTotal: existing.items.reduce((sum, it) => sum + (it.amount || ((it.unitPrice || 0) * (it.qty || 1))), 0),
+        gstAmount: Math.round(existing.items.reduce((sum, it) => sum + (it.amount || ((it.unitPrice || 0) * (it.qty || 1))), 0) * 0.18 * 100) / 100,
+        roundOff: 0,
+        totalAmount: Math.round(existing.items.reduce((sum, it) => sum + (it.amount || ((it.unitPrice || 0) * (it.qty || 1))), 0) * 1.18),
+      },
+    };
+
+    const existingHistory = existing.versionHistory || [];
+    const newHistory = [...existingHistory, prevSnapshot].slice(-2);
+    const newVersion = currentVersion + 1;
+    const nowIso = new Date().toISOString();
+    const summaryStr = updatedItems.map((it) => `${it.description} | Qty: ${it.qty}${it.unitPrice ? ` | Rate: ${it.unitPrice}` : ''}${it.hsn ? ` | HSN: ${it.hsn}` : ''}`).join(' ; ');
+
+    const updatedQuotation: Quotation = {
+      ...existing,
+      version: newVersion,
+      versionHistory: newHistory,
+      items: updatedItems,
+      allSummary: summaryStr,
+      remarks: data.remarks !== undefined ? data.remarks : existing.remarks,
+      lastModifiedAt: nowIso,
+      lastModifiedByName: user.name,
+      lastModifiedByEmail: user.email,
+      lastModifiedByRole: user.role,
+      lastModifiedByIp: ip,
+      lastChangeNote: data.changeNote || `Updated pricing & item configuration (v${newVersion})`,
+    };
+
+    const sheet = this.workbook!.getWorksheet('QUOTATIONS');
+    if (sheet) {
+      sheet.eachRow((row, rowNumber) => {
+        if (rowNumber === 1) return;
+        if (clean(row.getCell(1).value).toLowerCase() === id.toLowerCase()) {
+          row.getCell(14).value = summaryStr;
+          if (data.remarks !== undefined) row.getCell(12).value = data.remarks;
+          for (let i = 0; i < 20; i++) {
+            const descCol = 15 + i * 7;
+            const qtyCol = 16 + i * 7;
+            const priceCol = 17 + i * 7;
+            const amountCol = 18 + i * 7;
+            if (i < updatedItems.length) {
+              row.getCell(descCol).value = updatedItems[i].description.trim();
+              row.getCell(qtyCol).value = updatedItems[i].qty;
+              row.getCell(priceCol).value = updatedItems[i].unitPrice || '';
+              row.getCell(amountCol).value = updatedItems[i].amount || '';
+            } else {
+              row.getCell(descCol).value = '';
+              row.getCell(qtyCol).value = '';
+              row.getCell(priceCol).value = '';
+              row.getCell(amountCol).value = '';
+            }
+          }
+          row.commit();
+        }
+      });
+    }
+
+    const itemsSheet = this.workbook!.getWorksheet('QUOTATION_ITEMS');
+    if (itemsSheet) {
+      const rowsToRemove: number[] = [];
+      itemsSheet.eachRow((r, rNum) => {
+        if (rNum === 1) return;
+        if (clean(r.getCell(3).value).toLowerCase() === id.toLowerCase() || clean(r.getCell(16).value).toLowerCase() === id.toLowerCase()) {
+          rowsToRemove.push(rNum);
+        }
+      });
+      rowsToRemove.reverse().forEach((rNum) => itemsSheet.spliceRows(rNum, 1));
+
+      updatedItems.forEach((it, idx) => {
+        const itemRow = itemsSheet.addRow([
+          idx + 1,
+          existing.date,
+          existing.id,
+          existing.customer,
+          existing.city || '',
+          existing.state || '',
+          existing.contactPerson || '',
+          existing.phone || '',
+          existing.email || '',
+          it.description.trim(),
+          it.qty,
+          it.unitPrice || '',
+          it.amount || '',
+          existing.status,
+          '',
+          existing.id,
+          idx + 1,
+          '', '', '', existing.sourceEnquiryId,
+        ]);
+        itemRow.commit();
+      });
+    }
+
+    await this.saveWorkbook();
+    await FirestoreService.syncRecord('quotations', id, updatedQuotation);
+
+    return updatedQuotation;
+  }
+
+  public static async updatePI(
+    id: string,
+    data: { items: DocumentItem[]; remarks?: string; changeNote?: string },
+    user: { name: string; email: string; role: string },
+    ip: string,
+    userAgent: string
+  ): Promise<ProformaInvoice> {
+    await this.init();
+    const pis = await this.getPIs();
+    const existing = pis.find((p) => p.id.toLowerCase() === id.toLowerCase());
+    if (!existing) throw new Error(`Proforma Invoice ${id} not found.`);
+
+    if (!data.items || data.items.length === 0) {
+      throw new Error('At least one item is required.');
+    }
+
+    const { DocumentService } = await import('./document.service');
+    const calc = await DocumentService.enrichItemsWithCalculations(data.items);
+    const updatedItems = calc.items;
+    const currentVersion = existing.version || 1;
+
+    const prevSnapshot: DocumentVersionSnapshot = {
+      version: currentVersion,
+      timestamp: existing.lastModifiedAt || existing.date,
+      modifiedBy: {
+        name: existing.lastModifiedByName || existing.assignedPerson || 'Initial Author',
+        email: existing.lastModifiedByEmail || '',
+        role: existing.lastModifiedByRole || 'OPERATIONS',
+        ip: existing.lastModifiedByIp || '127.0.0.1',
+      },
+      changeNote: existing.lastChangeNote || (currentVersion === 1 ? 'Initial Generated Version' : `Revision ${currentVersion}`),
+      items: existing.items,
+      totals: {
+        subTotal: existing.items.reduce((sum, it) => sum + (it.amount || ((it.unitPrice || 0) * (it.qty || 1))), 0),
+        gstAmount: Math.round(existing.items.reduce((sum, it) => sum + (it.amount || ((it.unitPrice || 0) * (it.qty || 1))), 0) * 0.18 * 100) / 100,
+        roundOff: 0,
+        totalAmount: Math.round(existing.items.reduce((sum, it) => sum + (it.amount || ((it.unitPrice || 0) * (it.qty || 1))), 0) * 1.18),
+      },
+    };
+
+    const existingHistory = existing.versionHistory || [];
+    const newHistory = [...existingHistory, prevSnapshot].slice(-2);
+    const newVersion = currentVersion + 1;
+    const nowIso = new Date().toISOString();
+    const summaryStr = updatedItems.map((it) => `${it.description} | Qty: ${it.qty}${it.unitPrice ? ` | Rate: ${it.unitPrice}` : ''}${it.hsn ? ` | HSN: ${it.hsn}` : ''}`).join(' ; ');
+
+    const updatedPI: ProformaInvoice = {
+      ...existing,
+      version: newVersion,
+      versionHistory: newHistory,
+      items: updatedItems,
+      allSummary: summaryStr,
+      remarks: data.remarks !== undefined ? data.remarks : existing.remarks,
+      lastModifiedAt: nowIso,
+      lastModifiedByName: user.name,
+      lastModifiedByEmail: user.email,
+      lastModifiedByRole: user.role,
+      lastModifiedByIp: ip,
+      lastChangeNote: data.changeNote || `Updated pricing & item configuration (v${newVersion})`,
+    };
+
+    const sheet = this.workbook!.getWorksheet('PI');
+    if (sheet) {
+      sheet.eachRow((row, rowNumber) => {
+        if (rowNumber === 1) return;
+        if (clean(row.getCell(1).value).toLowerCase() === id.toLowerCase()) {
+          row.getCell(19).value = summaryStr;
+          if (data.remarks !== undefined) row.getCell(13).value = data.remarks;
+          for (let i = 0; i < 20; i++) {
+            const descCol = 20 + i * 7;
+            const qtyCol = 21 + i * 7;
+            const priceCol = 22 + i * 7;
+            const amountCol = 23 + i * 7;
+            if (i < updatedItems.length) {
+              row.getCell(descCol).value = updatedItems[i].description.trim();
+              row.getCell(qtyCol).value = updatedItems[i].qty;
+              row.getCell(priceCol).value = updatedItems[i].unitPrice || '';
+              row.getCell(amountCol).value = updatedItems[i].amount || '';
+            } else {
+              row.getCell(descCol).value = '';
+              row.getCell(qtyCol).value = '';
+              row.getCell(priceCol).value = '';
+              row.getCell(amountCol).value = '';
+            }
+          }
+          row.commit();
+        }
+      });
+    }
+
+    const itemsSheet = this.workbook!.getWorksheet('PI_ITEMS');
+    if (itemsSheet) {
+      const rowsToRemove: number[] = [];
+      itemsSheet.eachRow((r, rNum) => {
+        if (rNum === 1) return;
+        if (clean(r.getCell(3).value).toLowerCase() === id.toLowerCase() || clean(r.getCell(16).value).toLowerCase() === id.toLowerCase()) {
+          rowsToRemove.push(rNum);
+        }
+      });
+      rowsToRemove.reverse().forEach((rNum) => itemsSheet.spliceRows(rNum, 1));
+
+      updatedItems.forEach((it, idx) => {
+        const itemRow = itemsSheet.addRow([
+          idx + 1,
+          existing.date,
+          existing.id,
+          existing.customer,
+          existing.city || '',
+          existing.state || '',
+          existing.contactPerson || '',
+          existing.phone || '',
+          existing.email || '',
+          it.description.trim(),
+          it.qty,
+          it.unitPrice || '',
+          it.amount || '',
+          existing.status,
+          '',
+          existing.id,
+          idx + 1,
+          '', '', '', existing.sourceOrderId,
+        ]);
+        itemRow.commit();
+      });
+    }
+
+    await this.saveWorkbook();
+    await FirestoreService.syncRecord('pis', id, updatedPI);
+    await FirestoreService.syncRecord('proformaInvoices', id, updatedPI);
+
+    return updatedPI;
   }
 
   // ==========================================
