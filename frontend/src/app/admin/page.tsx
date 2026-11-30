@@ -20,17 +20,22 @@ import {
   CheckCircle,
   Eye,
   Activity,
+  Layers,
 } from 'lucide-react';
 import { Header } from '../../components/layout/Header';
+import { CompanyTabs } from '../../components/common/CompanyTabs';
 import { useAuth } from '../../lib/auth-context';
-import { ExportLogEntry, LoginLogEntry, EditLogEntry, AuditStats } from '../../types';
+import { useCompany } from '../../lib/company-context';
+import { ExportLogEntry, LoginLogEntry, EditLogEntry, AuditStats, CompanyEntity } from '../../types';
 
 const API_BASE = process.env.NEXT_PUBLIC_API_URL || '/api';
 
 export default function AdminAuditPage() {
   const { user, token, isLoading } = useAuth();
+  const { activeCompany } = useCompany();
   const isAdmin = user?.role === 'ADMIN';
 
+  const [selectedCompany, setSelectedCompany] = useState<CompanyEntity | 'ALL'>(activeCompany);
   const [activeTab, setActiveTab] = useState<'export' | 'exportHistory' | 'logins' | 'edits'>('export');
   const [stats, setStats] = useState<AuditStats | null>(null);
   const [exportLogs, setExportLogs] = useState<ExportLogEntry[]>([]);
@@ -42,6 +47,11 @@ export default function AdminAuditPage() {
   const [editSearch, setEditSearch] = useState('');
   const [editEntityFilter, setEditEntityFilter] = useState('ALL');
   const [ipChangeOnly, setIpChangeOnly] = useState(false);
+
+  // Sync tab selection with global header company switch
+  useEffect(() => {
+    setSelectedCompany(activeCompany);
+  }, [activeCompany]);
 
   const fetchAuditData = async () => {
     if (!isAdmin) return;
@@ -55,11 +65,12 @@ export default function AdminAuditPage() {
         headers['Authorization'] = `Bearer ${activeToken}`;
       }
 
+      const compParam = selectedCompany !== 'ALL' ? `?company=${selectedCompany}` : '';
       const [statsRes, exportsRes, loginsRes, editsRes] = await Promise.all([
-        fetch(`${API_BASE}/admin/audit/stats`, { headers }),
-        fetch(`${API_BASE}/admin/audit/exports`, { headers }),
-        fetch(`${API_BASE}/admin/audit/logins`, { headers }),
-        fetch(`${API_BASE}/admin/audit/edits`, { headers }),
+        fetch(`${API_BASE}/admin/audit/stats${compParam}`, { headers }),
+        fetch(`${API_BASE}/admin/audit/exports${compParam}`, { headers }),
+        fetch(`${API_BASE}/admin/audit/logins${compParam}`, { headers }),
+        fetch(`${API_BASE}/admin/audit/edits${compParam}`, { headers }),
       ]);
 
       if (statsRes.ok) {
@@ -89,33 +100,51 @@ export default function AdminAuditPage() {
     if (isAdmin) {
       fetchAuditData();
     }
-  }, [isAdmin, token]);
+  }, [isAdmin, token, selectedCompany]);
 
-  const handleDownload = async (url: string, filename: string, typeKey: string) => {
+  const handleDownload = async (url: string, defaultFilename: string, typeKey: string) => {
     setDownloading(typeKey);
     try {
       const activeToken = token || (typeof window !== 'undefined' ? localStorage.getItem('ambica_token') : null);
       const headers: Record<string, string> = {};
       let fetchUrl = url;
+
+      if (selectedCompany !== 'ALL') {
+        const sep = fetchUrl.includes('?') ? '&' : '?';
+        fetchUrl = `${fetchUrl}${sep}company=${selectedCompany}`;
+      }
+
       if (activeToken) {
         headers['Authorization'] = `Bearer ${activeToken}`;
-        const separator = fetchUrl.includes('?') ? '&' : '?';
-        fetchUrl = `${fetchUrl}${separator}token=${encodeURIComponent(activeToken)}`;
+        const sep = fetchUrl.includes('?') ? '&' : '?';
+        fetchUrl = `${fetchUrl}${sep}token=${encodeURIComponent(activeToken)}`;
       }
+
       const res = await fetch(fetchUrl, { headers });
       if (!res.ok) {
         const errJson = await res.json().catch(() => ({}));
         throw new Error(errJson.error || `Download failed with status ${res.status}`);
       }
+
       const blob = await res.blob();
       const downloadUrl = window.URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = downloadUrl;
-      a.download = filename;
+
+      // Dynamic entity naming for file
+      let finalName = defaultFilename;
+      if (selectedCompany === 'AMBICA_PANELS') {
+        finalName = defaultFilename.replace('Ambica_Engineers_', 'Ambica_Panels_').replace('Ambica_', 'Ambica_Panels_');
+      } else if (selectedCompany === 'AMBICA_ENGINEERS') {
+        finalName = defaultFilename.replace('Ambica_', 'Ambica_Engineers_');
+      }
+
+      a.download = finalName;
       document.body.appendChild(a);
       a.click();
       a.remove();
       window.URL.revokeObjectURL(downloadUrl);
+
       // Refresh audit logs to reflect new export event
       setTimeout(() => fetchAuditData(), 600);
     } catch (err: any) {
@@ -149,19 +178,25 @@ export default function AdminAuditPage() {
             <Lock className="w-6 h-6" />
           </div>
           <h2 className="text-base font-bold text-slate-900">Administrator Access Required</h2>
-          <p className="text-xs text-slate-600">
-            This module contains confidential system audit trails, IP change records, and master database export
-            privileges reserved strictly for Administrator accounts.
+          <p className="text-xs text-slate-600 leading-relaxed">
+            The Master Database Export Center, IP Anomaly Logs, and Audit Trail are restricted strictly to Executive
+            Leadership.
           </p>
-          <div className="pt-2">
-            <span className="text-[11px] font-mono bg-slate-100 px-3 py-1.5 rounded text-slate-700">
-              Current User: {user?.name} ({user?.email}) â€” Role: {user?.role || 'VIEWER'}
-            </span>
+          <div className="text-[11px] text-slate-400 font-mono bg-slate-50 p-2.5 rounded border border-slate-200">
+            Your current logged in account ({user?.email || 'Guest'}) has role: <b>{user?.role || 'NONE'}</b>.
           </div>
         </main>
       </div>
     );
   }
+
+  const isPanels = selectedCompany === 'AMBICA_PANELS';
+  const companyLabel =
+    selectedCompany === 'ALL'
+      ? 'Consolidated Master'
+      : isPanels
+      ? 'Ambica Panels'
+      : 'Ambica Engineers';
 
   const filteredLoginLogs = ipChangeOnly ? loginLogs.filter((l) => l.ipChanged) : loginLogs;
 
@@ -190,6 +225,30 @@ export default function AdminAuditPage() {
       />
 
       <main className="p-6 space-y-6 max-w-7xl">
+        {/* Company Partitioning Tabs */}
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <CompanyTabs
+            selected={selectedCompany}
+            onChange={setSelectedCompany}
+            counts={{
+              ALL: stats?.totalExports,
+              AMBICA_ENGINEERS: selectedCompany === 'AMBICA_ENGINEERS' ? stats?.totalExports : undefined,
+              AMBICA_PANELS: selectedCompany === 'AMBICA_PANELS' ? stats?.totalExports : undefined,
+            }}
+          />
+
+          <div className="text-xs text-slate-500 font-medium">
+            Active Workspace Scope:{' '}
+            <span className="font-bold text-slate-800">
+              {selectedCompany === 'ALL'
+                ? 'All Companies Consolidated'
+                : isPanels
+                ? 'Ambica Panels (India) Pvt. Ltd.'
+                : 'Ambica Engineers & Lubricants Ltd.'}
+            </span>
+          </div>
+        </div>
+
         {/* Top KPI Cards */}
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
           <div className="bg-white p-4 rounded-lg border border-slate-200 shadow-sm flex items-center justify-between">
@@ -198,7 +257,7 @@ export default function AdminAuditPage() {
               <div className="text-2xl font-black text-slate-900 mt-1">{stats?.totalExports ?? exportLogs.length}</div>
               <div className="text-[10px] text-slate-500 mt-0.5">XLSX, JSON & CSV Dumps</div>
             </div>
-            <div className="w-10 h-10 rounded-lg bg-orange-100 text-orange-600 flex items-center justify-center">
+            <div className={`w-10 h-10 rounded-lg flex items-center justify-center ${isPanels ? 'bg-indigo-100 text-indigo-600' : 'bg-orange-100 text-orange-600'}`}>
               <Download className="w-5 h-5" />
             </div>
           </div>
@@ -245,19 +304,19 @@ export default function AdminAuditPage() {
             onClick={() => setActiveTab('export')}
             className={`pb-3 px-3 text-xs font-bold border-b-2 transition-colors flex items-center gap-2 ${
               activeTab === 'export'
-                ? 'border-orange-600 text-orange-600'
+                ? isPanels ? 'border-indigo-600 text-indigo-600' : 'border-orange-600 text-orange-600'
                 : 'border-transparent text-slate-600 hover:text-slate-900'
             }`}
           >
             <Download className="w-4 h-4" />
-            <span>Download All Data</span>
+            <span>Download {companyLabel} Data</span>
           </button>
 
           <button
             onClick={() => setActiveTab('exportHistory')}
             className={`pb-3 px-3 text-xs font-bold border-b-2 transition-colors flex items-center gap-2 ${
               activeTab === 'exportHistory'
-                ? 'border-orange-600 text-orange-600'
+                ? isPanels ? 'border-indigo-600 text-indigo-600' : 'border-orange-600 text-orange-600'
                 : 'border-transparent text-slate-600 hover:text-slate-900'
             }`}
           >
@@ -269,7 +328,7 @@ export default function AdminAuditPage() {
             onClick={() => setActiveTab('logins')}
             className={`pb-3 px-3 text-xs font-bold border-b-2 transition-colors flex items-center gap-2 ${
               activeTab === 'logins'
-                ? 'border-orange-600 text-orange-600'
+                ? isPanels ? 'border-indigo-600 text-indigo-600' : 'border-orange-600 text-orange-600'
                 : 'border-transparent text-slate-600 hover:text-slate-900'
             }`}
           >
@@ -286,7 +345,7 @@ export default function AdminAuditPage() {
             onClick={() => setActiveTab('edits')}
             className={`pb-3 px-3 text-xs font-bold border-b-2 transition-colors flex items-center gap-2 ${
               activeTab === 'edits'
-                ? 'border-orange-600 text-orange-600'
+                ? isPanels ? 'border-indigo-600 text-indigo-600' : 'border-orange-600 text-orange-600'
                 : 'border-transparent text-slate-600 hover:text-slate-900'
             }`}
           >
@@ -317,19 +376,19 @@ export default function AdminAuditPage() {
                     <FileSpreadsheet className="w-6 h-6" />
                   </div>
                   <div>
-                    <h3 className="text-sm font-bold text-slate-900">Master Excel Workbook (.xlsx)</h3>
-                    <p className="text-[11px] text-slate-500">Live 18-sheet multi-year operational database</p>
+                    <h3 className="text-sm font-bold text-slate-900">{companyLabel} Excel Workbook (.xlsx)</h3>
+                    <p className="text-[11px] text-slate-500">Live multi-entity operational database scoped to {companyLabel}</p>
                   </div>
                 </div>
 
                 <div className="text-xs text-slate-600 space-y-1.5 bg-slate-50 p-3 rounded border border-slate-100">
                   <div className="flex items-center gap-2">
                     <CheckCircle className="w-3.5 h-3.5 text-emerald-600 flex-shrink-0" />
-                    <span>Includes All Sheets: ENQUIRIES, QUOTATIONS, ORDERS, PI, CUSTOMERS</span>
+                    <span>Includes: ENQUIRIES, QUOTATIONS, ORDERS, PI, CUSTOMERS, PRODUCTS</span>
                   </div>
                   <div className="flex items-center gap-2">
                     <CheckCircle className="w-3.5 h-3.5 text-emerald-600 flex-shrink-0" />
-                    <span>Full historical sequences, pricing catalog, and _DOC_LOG archive</span>
+                    <span>Strict partition: only records belonging to {companyLabel}</span>
                   </div>
                   <div className="flex items-center gap-2">
                     <CheckCircle className="w-3.5 h-3.5 text-emerald-600 flex-shrink-0" />
@@ -341,7 +400,7 @@ export default function AdminAuditPage() {
                   onClick={() =>
                     handleDownload(
                       `${API_BASE}/admin/export/all-excel`,
-                      `Ambica_Engineers_ERP_MASTER_${new Date().toISOString().split('T')[0]}.xlsx`,
+                      `Ambica_${isPanels ? 'Panels' : 'Engineers'}_ERP_MASTER_${new Date().toISOString().split('T')[0]}.xlsx`,
                       'master-excel'
                     )
                   }
@@ -350,7 +409,9 @@ export default function AdminAuditPage() {
                 >
                   <Download className="w-4 h-4" />
                   <span>
-                    {downloading === 'master-excel' ? 'Preparing Master Workbook...' : 'Download Master Workbook (.xlsx)'}
+                    {downloading === 'master-excel'
+                      ? 'Preparing Workbook...'
+                      : `Download ${companyLabel} Workbook (.xlsx)`}
                   </span>
                 </button>
               </div>
@@ -362,23 +423,23 @@ export default function AdminAuditPage() {
                     <FileJson className="w-6 h-6" />
                   </div>
                   <div>
-                    <h3 className="text-sm font-bold text-slate-900">Complete JSON Database Dump</h3>
-                    <p className="text-[11px] text-slate-500">Structured data backup & cloud migration package</p>
+                    <h3 className="text-sm font-bold text-slate-900">{companyLabel} JSON Database Dump</h3>
+                    <p className="text-[11px] text-slate-500">Structured data backup scoped to {companyLabel}</p>
                   </div>
                 </div>
 
                 <div className="text-xs text-slate-600 space-y-1.5 bg-slate-50 p-3 rounded border border-slate-100">
                   <div className="flex items-center gap-2">
                     <CheckCircle className="w-3.5 h-3.5 text-indigo-600 flex-shrink-0" />
-                    <span>Complete JSON schema of all entities, line items & financial totals</span>
+                    <span>Complete JSON schema of {companyLabel} entities & line items</span>
                   </div>
                   <div className="flex items-center gap-2">
                     <CheckCircle className="w-3.5 h-3.5 text-indigo-600 flex-shrink-0" />
-                    <span>Full export history, login security events & IP audit records</span>
+                    <span>Scoped export history, login security events & IP audit records</span>
                   </div>
                   <div className="flex items-center gap-2">
                     <CheckCircle className="w-3.5 h-3.5 text-indigo-600 flex-shrink-0" />
-                    <span>Formatted & indented JSON ready for disaster recovery or offline backup</span>
+                    <span>One-click restore package compatible with Firestore backup</span>
                   </div>
                 </div>
 
@@ -386,7 +447,7 @@ export default function AdminAuditPage() {
                   onClick={() =>
                     handleDownload(
                       `${API_BASE}/admin/export/all-json`,
-                      `Ambica_ERP_FULL_DATABASE_${new Date().toISOString().split('T')[0]}.json`,
+                      `Ambica_${isPanels ? 'Panels' : 'Engineers'}_ERP_FULL_DUMP_${new Date().toISOString().split('T')[0]}.json`,
                       'master-json'
                     )
                   }
@@ -395,7 +456,9 @@ export default function AdminAuditPage() {
                 >
                   <Download className="w-4 h-4" />
                   <span>
-                    {downloading === 'master-json' ? 'Generating JSON Package...' : 'Download Full JSON Dump (.json)'}
+                    {downloading === 'master-json'
+                      ? 'Generating JSON...'
+                      : `Download ${companyLabel} JSON Database (.json)`}
                   </span>
                 </button>
               </div>
@@ -404,8 +467,8 @@ export default function AdminAuditPage() {
             {/* Individual Module CSV Exports */}
             <div className="bg-white rounded-lg border border-slate-200 shadow-sm p-6 space-y-4">
               <div>
-                <h3 className="text-sm font-bold text-slate-900">Individual Module CSV Exports</h3>
-                <p className="text-[11px] text-slate-500">Export granular tables for analysis or accounting import</p>
+                <h3 className="text-sm font-bold text-slate-900">Individual Module CSV Exports ({companyLabel})</h3>
+                <p className="text-[11px] text-slate-500">Export granular tables filtered strictly for {companyLabel}</p>
               </div>
 
               <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
@@ -422,7 +485,7 @@ export default function AdminAuditPage() {
                     onClick={() =>
                       handleDownload(
                         `${API_BASE}/admin/export/csv/${mod.key}`,
-                        `Ambica_${mod.key.toUpperCase()}_${new Date().toISOString().split('T')[0]}.csv`,
+                        `Ambica_${isPanels ? 'Panels' : 'Engineers'}_${mod.key.toUpperCase()}_${new Date().toISOString().split('T')[0]}.csv`,
                         mod.key
                       )
                     }
@@ -446,7 +509,7 @@ export default function AdminAuditPage() {
           <div className="bg-white rounded-lg border border-slate-200 shadow-sm overflow-hidden">
             <div className="p-4 border-b border-slate-200 flex items-center justify-between bg-slate-50">
               <div>
-                <h3 className="text-xs font-bold text-slate-900 uppercase tracking-wider">Export Activity Trail</h3>
+                <h3 className="text-xs font-bold text-slate-900 uppercase tracking-wider">Export Activity Trail ({companyLabel})</h3>
                 <p className="text-[11px] text-slate-500">Record of all administrator database downloads and file transfers</p>
               </div>
               <span className="text-xs text-slate-500 font-semibold">{exportLogs.length} total export event(s)</span>
@@ -457,6 +520,7 @@ export default function AdminAuditPage() {
                 <thead className="bg-slate-100 text-slate-700 font-bold border-b border-slate-200 uppercase text-[10px] tracking-wider">
                   <tr>
                     <th className="px-4 py-3">Timestamp</th>
+                    <th className="px-4 py-3">Entity</th>
                     <th className="px-4 py-3">User / Admin</th>
                     <th className="px-4 py-3">Export Dataset</th>
                     <th className="px-4 py-3 text-center">Format</th>
@@ -468,41 +532,55 @@ export default function AdminAuditPage() {
                 <tbody className="divide-y divide-slate-100">
                   {exportLogs.length === 0 ? (
                     <tr>
-                      <td colSpan={7} className="px-4 py-8 text-center text-slate-400 text-xs">
-                        No export operations recorded yet.
+                      <td colSpan={8} className="px-4 py-8 text-center text-slate-400 text-xs">
+                        No export operations recorded for this scope.
                       </td>
                     </tr>
                   ) : (
-                    exportLogs.map((log) => (
-                      <tr key={log.id} className="hover:bg-slate-50 transition-colors">
-                        <td className="px-4 py-3 whitespace-nowrap text-slate-600 font-mono text-[11px]">
-                          {new Date(log.timestamp).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' })}
-                        </td>
-                        <td className="px-4 py-3 whitespace-nowrap">
-                          <div className="font-bold text-slate-900">{log.userName}</div>
-                          <div className="text-[10px] text-slate-500">{log.userEmail}</div>
-                        </td>
-                        <td className="px-4 py-3 whitespace-nowrap font-medium text-slate-800">
-                          {log.exportType.replace(/_/g, ' ')}
-                        </td>
-                        <td className="px-4 py-3 whitespace-nowrap text-center">
-                          <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-slate-100 text-slate-700 border border-slate-200">
-                            {log.format}
-                          </span>
-                        </td>
-                        <td className="px-4 py-3 whitespace-nowrap text-center text-slate-600 font-medium">
-                          {log.fileSize}
-                        </td>
-                        <td className="px-4 py-3 whitespace-nowrap">
-                          <span className="font-mono text-[11px] font-semibold text-slate-800 bg-slate-100 px-2 py-0.5 rounded border border-slate-200">
-                            {log.ipAddress}
-                          </span>
-                        </td>
-                        <td className="px-4 py-3 max-w-xs truncate text-[11px] text-slate-500" title={log.userAgent}>
-                          {log.userAgent}
-                        </td>
-                      </tr>
-                    ))
+                    exportLogs.map((log) => {
+                      const logIsPanels = log.company === 'AMBICA_PANELS' || log.exportType.includes('PANEL');
+                      return (
+                        <tr key={log.id} className="hover:bg-slate-50 transition-colors">
+                          <td className="px-4 py-3 whitespace-nowrap text-slate-600 font-mono text-[11px]">
+                            {new Date(log.timestamp).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' })}
+                          </td>
+                          <td className="px-4 py-3">
+                            <span
+                              className={`inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-extrabold uppercase border ${
+                                logIsPanels
+                                  ? 'bg-indigo-50 text-indigo-700 border-indigo-200'
+                                  : 'bg-orange-50 text-orange-700 border-orange-200'
+                              }`}
+                            >
+                              {logIsPanels ? 'AP' : 'AE'}
+                            </span>
+                          </td>
+                          <td className="px-4 py-3 whitespace-nowrap">
+                            <div className="font-bold text-slate-900">{log.userName}</div>
+                            <div className="text-[10px] text-slate-500">{log.userEmail}</div>
+                          </td>
+                          <td className="px-4 py-3 whitespace-nowrap font-medium text-slate-800">
+                            {log.exportType.replace(/_/g, ' ')}
+                          </td>
+                          <td className="px-4 py-3 whitespace-nowrap text-center">
+                            <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-slate-100 text-slate-700 border border-slate-200">
+                              {log.format}
+                            </span>
+                          </td>
+                          <td className="px-4 py-3 whitespace-nowrap text-center text-slate-600 font-medium">
+                            {log.fileSize}
+                          </td>
+                          <td className="px-4 py-3 whitespace-nowrap">
+                            <span className="font-mono text-[11px] font-semibold text-slate-800 bg-slate-100 px-2 py-0.5 rounded border border-slate-200">
+                              {log.ipAddress}
+                            </span>
+                          </td>
+                          <td className="px-4 py-3 max-w-xs truncate text-[11px] text-slate-500" title={log.userAgent}>
+                            {log.userAgent}
+                          </td>
+                        </tr>
+                      );
+                    })
                   )}
                 </tbody>
               </table>
@@ -519,22 +597,20 @@ export default function AdminAuditPage() {
                   Login Audit & IP Change Alerts
                 </h3>
                 <p className="text-[11px] text-slate-500">
-                  Tracks employee login sessions and highlights anomalies whenever an account authenticates from a new IP
+                  Real-time detection of executive location changes, remote sessions, and IP variations
                 </p>
               </div>
 
-              <div className="flex items-center gap-2">
-                <button
-                  onClick={() => setIpChangeOnly(!ipChangeOnly)}
-                  className={`px-3 py-1.5 text-xs font-bold rounded flex items-center gap-1.5 transition-colors border ${
-                    ipChangeOnly
-                      ? 'bg-amber-100 text-amber-800 border-amber-300'
-                      : 'bg-slate-100 text-slate-700 border-slate-200 hover:bg-slate-200'
-                  }`}
-                >
-                  <AlertTriangle className="w-3.5 h-3.5" />
-                  <span>{ipChangeOnly ? 'Showing IP Changes Only' : 'Filter: IP Changes Only'}</span>
-                </button>
+              <div className="flex items-center gap-3">
+                <label className="flex items-center gap-2 text-xs font-semibold text-slate-700 cursor-pointer select-none bg-slate-50 border border-slate-200 px-3 py-1.5 rounded hover:bg-slate-100">
+                  <input
+                    type="checkbox"
+                    checked={ipChangeOnly}
+                    onChange={(e) => setIpChangeOnly(e.target.checked)}
+                    className="rounded border-slate-300 text-orange-600 focus:ring-orange-500"
+                  />
+                  <span>Show IP Changes Only</span>
+                </label>
               </div>
             </div>
 
@@ -544,10 +620,10 @@ export default function AdminAuditPage() {
                   <tr>
                     <th className="px-4 py-3">Timestamp</th>
                     <th className="px-4 py-3">Employee</th>
-                    <th className="px-4 py-3 text-center">Role</th>
-                    <th className="px-4 py-3">Login IP Address</th>
+                    <th className="px-4 py-3">Role</th>
+                    <th className="px-4 py-3">Current Login IP</th>
                     <th className="px-4 py-3">IP Security Status</th>
-                    <th className="px-4 py-3">Device / Browser</th>
+                    <th className="px-4 py-3">Device / User Agent</th>
                     <th className="px-4 py-3 text-center">Status</th>
                   </tr>
                 </thead>
@@ -555,17 +631,12 @@ export default function AdminAuditPage() {
                   {filteredLoginLogs.length === 0 ? (
                     <tr>
                       <td colSpan={7} className="px-4 py-8 text-center text-slate-400 text-xs">
-                        No login events found matching criteria.
+                        No login events recorded matching current filter.
                       </td>
                     </tr>
                   ) : (
                     filteredLoginLogs.map((log) => (
-                      <tr
-                        key={log.id}
-                        className={`transition-colors ${
-                          log.ipChanged ? 'bg-amber-50/60 hover:bg-amber-50' : 'hover:bg-slate-50'
-                        }`}
-                      >
+                      <tr key={log.id} className="hover:bg-slate-50 transition-colors">
                         <td className="px-4 py-3 whitespace-nowrap text-slate-600 font-mono text-[11px]">
                           {new Date(log.timestamp).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' })}
                         </td>
@@ -573,29 +644,21 @@ export default function AdminAuditPage() {
                           <div className="font-bold text-slate-900">{log.userName}</div>
                           <div className="text-[10px] text-slate-500">{log.userEmail}</div>
                         </td>
-                        <td className="px-4 py-3 whitespace-nowrap text-center">
-                          <span
-                            className={`px-2 py-0.5 rounded text-[10px] font-bold border ${
-                              log.userRole === 'ADMIN'
-                                ? 'bg-amber-100 text-amber-800 border-amber-300'
-                                : log.userRole === 'SALES'
-                                ? 'bg-blue-100 text-blue-800 border-blue-300'
-                                : 'bg-emerald-100 text-emerald-800 border-emerald-300'
-                            }`}
-                          >
+                        <td className="px-4 py-3 whitespace-nowrap">
+                          <span className="font-semibold text-[10px] bg-slate-100 text-slate-700 px-2 py-0.5 rounded border border-slate-200">
                             {log.userRole}
                           </span>
                         </td>
                         <td className="px-4 py-3 whitespace-nowrap">
-                          <span className="font-mono text-[11px] font-bold text-slate-800 bg-white px-2 py-0.5 rounded border border-slate-200">
+                          <span className="font-mono text-[11px] font-bold text-slate-900 bg-slate-100 px-2 py-0.5 rounded border border-slate-200">
                             {log.ipAddress}
                           </span>
                         </td>
                         <td className="px-4 py-3 whitespace-nowrap">
                           {log.ipChanged ? (
-                            <div className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded text-[11px] font-bold bg-amber-100 text-amber-800 border border-amber-300">
-                              <AlertTriangle className="w-3.5 h-3.5 text-amber-700 flex-shrink-0" />
-                              <span>IP Changed</span>
+                            <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-amber-100 text-amber-800 border border-amber-300">
+                              <AlertTriangle className="w-3 h-3 text-amber-700" />
+                              <span>⚠️ IP Changed</span>
                               {log.previousIp && (
                                 <span className="font-normal opacity-90 text-[10px]">
                                   (from {log.previousIp})
@@ -636,7 +699,7 @@ export default function AdminAuditPage() {
             <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 border-b border-slate-100 pb-3">
               <div>
                 <h3 className="text-xs font-bold text-slate-900 uppercase tracking-wider">
-                  System Mutations & Activity Audit Trail
+                  System Mutations & Activity Audit Trail ({companyLabel})
                 </h3>
                 <p className="text-[11px] text-slate-500">
                   Granular audit log of all document generations, customer records, and enquiry edits with client IP
@@ -675,6 +738,7 @@ export default function AdminAuditPage() {
                 <thead className="bg-slate-100 text-slate-700 font-bold border-b border-slate-200 uppercase text-[10px] tracking-wider">
                   <tr>
                     <th className="px-4 py-3">Timestamp</th>
+                    <th className="px-4 py-3">Entity</th>
                     <th className="px-4 py-3">User / Executive</th>
                     <th className="px-4 py-3 text-center">Action</th>
                     <th className="px-4 py-3">Entity Type & ID</th>
@@ -685,51 +749,70 @@ export default function AdminAuditPage() {
                 <tbody className="divide-y divide-slate-100">
                   {filteredEditLogs.length === 0 ? (
                     <tr>
-                      <td colSpan={6} className="px-4 py-8 text-center text-slate-400 text-xs">
-                        No system edits found matching criteria.
+                      <td colSpan={7} className="px-4 py-8 text-center text-slate-400 text-xs">
+                        No system edits found matching criteria for this scope.
                       </td>
                     </tr>
                   ) : (
-                    filteredEditLogs.map((log) => (
-                      <tr key={log.id} className="hover:bg-slate-50 transition-colors">
-                        <td className="px-4 py-3 whitespace-nowrap text-slate-600 font-mono text-[11px]">
-                          {new Date(log.timestamp).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' })}
-                        </td>
-                        <td className="px-4 py-3 whitespace-nowrap">
-                          <div className="font-bold text-slate-900">{log.userName}</div>
-                          <div className="text-[10px] text-slate-500">
-                            {log.userEmail} ({log.userRole})
-                          </div>
-                        </td>
-                        <td className="px-4 py-3 whitespace-nowrap text-center">
-                          <span
-                            className={`px-2 py-0.5 rounded text-[10px] font-bold ${
-                              log.action === 'CREATE'
-                                ? 'bg-emerald-100 text-emerald-800'
-                                : log.action === 'UPDATE'
-                                ? 'bg-blue-100 text-blue-800'
-                                : log.action === 'GENERATE'
-                                ? 'bg-purple-100 text-purple-800'
-                                : 'bg-slate-100 text-slate-700'
-                            }`}
-                          >
-                            {log.action}
-                          </span>
-                        </td>
-                        <td className="px-4 py-3 whitespace-nowrap">
-                          <span className="font-semibold text-slate-900">{log.entityType}: </span>
-                          <span className="font-mono text-orange-600 font-bold">{log.entityId}</span>
-                        </td>
-                        <td className="px-4 py-3 whitespace-nowrap">
-                          <span className="font-mono text-[11px] font-semibold text-slate-800 bg-slate-100 px-2 py-0.5 rounded border border-slate-200">
-                            {log.ipAddress}
-                          </span>
-                        </td>
-                        <td className="px-4 py-3 text-slate-700 max-w-md truncate" title={log.details}>
-                          {log.details}
-                        </td>
-                      </tr>
-                    ))
+                    filteredEditLogs.map((log) => {
+                      const logIsPanels =
+                        log.company === 'AMBICA_PANELS' ||
+                        log.entityId.includes('AP') ||
+                        log.details.toLowerCase().includes('panel');
+                      return (
+                        <tr key={log.id} className="hover:bg-slate-50 transition-colors">
+                          <td className="px-4 py-3 whitespace-nowrap text-slate-600 font-mono text-[11px]">
+                            {new Date(log.timestamp).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' })}
+                          </td>
+                          <td className="px-4 py-3">
+                            <span
+                              className={`inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-extrabold uppercase border ${
+                                logIsPanels
+                                  ? 'bg-indigo-50 text-indigo-700 border-indigo-200'
+                                  : 'bg-orange-50 text-orange-700 border-orange-200'
+                              }`}
+                            >
+                              {logIsPanels ? 'AP' : 'AE'}
+                            </span>
+                          </td>
+                          <td className="px-4 py-3 whitespace-nowrap">
+                            <div className="font-bold text-slate-900">{log.userName}</div>
+                            <div className="text-[10px] text-slate-500">
+                              {log.userEmail} ({log.userRole})
+                            </div>
+                          </td>
+                          <td className="px-4 py-3 whitespace-nowrap text-center">
+                            <span
+                              className={`px-2 py-0.5 rounded text-[10px] font-bold ${
+                                log.action === 'CREATE'
+                                  ? 'bg-emerald-100 text-emerald-800'
+                                  : log.action === 'UPDATE'
+                                  ? 'bg-blue-100 text-blue-800'
+                                  : log.action === 'GENERATE'
+                                  ? 'bg-purple-100 text-purple-800'
+                                  : 'bg-slate-100 text-slate-700'
+                              }`}
+                            >
+                              {log.action}
+                            </span>
+                          </td>
+                          <td className="px-4 py-3 whitespace-nowrap">
+                            <span className="font-semibold text-slate-900">{log.entityType}: </span>
+                            <span className={`font-mono font-bold ${logIsPanels ? 'text-indigo-600' : 'text-orange-600'}`}>
+                              {log.entityId}
+                            </span>
+                          </td>
+                          <td className="px-4 py-3 whitespace-nowrap">
+                            <span className="font-mono text-[11px] font-semibold text-slate-800 bg-slate-100 px-2 py-0.5 rounded border border-slate-200">
+                              {log.ipAddress}
+                            </span>
+                          </td>
+                          <td className="px-4 py-3 text-slate-700 max-w-md truncate" title={log.details}>
+                            {log.details}
+                          </td>
+                        </tr>
+                      );
+                    })
                   )}
                 </tbody>
               </table>

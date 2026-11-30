@@ -2,7 +2,7 @@ import fs from 'fs';
 import path from 'path';
 import os from 'os';
 import { Request } from 'express';
-import { ExportLogEntry, LoginLogEntry, EditLogEntry, AuditStats, UserProfile } from '../types';
+import { ExportLogEntry, LoginLogEntry, EditLogEntry, AuditStats, UserProfile, CompanyEntity } from '../types';
 import { FirestoreService } from './firestore.service';
 
 export class AuditService {
@@ -113,6 +113,7 @@ export class AuditService {
     ip: string;
     userAgent: string;
     status?: 'SUCCESS' | 'FAILED' | 'BLOCKED';
+    company?: CompanyEntity;
   }): Promise<LoginLogEntry> {
     await this.init();
 
@@ -140,6 +141,7 @@ export class AuditService {
       ipChanged,
       userAgent: data.userAgent || 'Unknown Device',
       status: data.status || 'SUCCESS',
+      company: data.company,
     };
 
     this.loginLogs.unshift(entry);
@@ -158,6 +160,7 @@ export class AuditService {
     recordsCount: number;
     fileSize: string;
     userAgent: string;
+    company?: CompanyEntity;
   }): Promise<ExportLogEntry> {
     await this.init();
 
@@ -173,6 +176,7 @@ export class AuditService {
       recordsCount: data.recordsCount,
       fileSize: data.fileSize,
       userAgent: data.userAgent || 'Unknown Device',
+      company: data.company,
     };
 
     this.exportLogs.unshift(entry);
@@ -191,6 +195,7 @@ export class AuditService {
     entityId: string;
     details: string;
     userAgent: string;
+    company?: CompanyEntity;
   }): Promise<EditLogEntry> {
     await this.init();
 
@@ -206,6 +211,7 @@ export class AuditService {
       entityId: data.entityId,
       details: data.details,
       userAgent: data.userAgent || 'Unknown Device',
+      company: data.company,
     };
 
     this.editLogs.unshift(entry);
@@ -246,24 +252,41 @@ export class AuditService {
     } catch {}
   }
 
-  public static async getExportLogs(): Promise<ExportLogEntry[]> {
+  public static async getExportLogs(company?: CompanyEntity | 'ALL'): Promise<ExportLogEntry[]> {
     await this.init();
     await this.refreshFromCloud();
+    if (company && company !== 'ALL') {
+      return this.exportLogs.filter((l) => {
+        if (l.company) return l.company === company;
+        if (company === 'AMBICA_PANELS') return l.exportType.includes('PANEL') || l.exportType.includes('AP');
+        return !l.exportType.includes('PANEL') && !l.exportType.includes('AP');
+      });
+    }
     return this.exportLogs;
   }
 
-  public static async getLoginLogs(): Promise<LoginLogEntry[]> {
+  public static async getLoginLogs(company?: CompanyEntity | 'ALL'): Promise<LoginLogEntry[]> {
     await this.init();
     await this.refreshFromCloud();
+    if (company && company !== 'ALL') {
+      return this.loginLogs.filter((l) => !l.company || l.company === company);
+    }
     return this.loginLogs;
   }
 
-  public static async getEditLogs(search?: string, entityType?: string): Promise<EditLogEntry[]> {
+  public static async getEditLogs(search?: string, entityType?: string, company?: CompanyEntity | 'ALL'): Promise<EditLogEntry[]> {
     await this.init();
     await this.refreshFromCloud();
     let logs = this.editLogs;
     if (entityType && entityType !== 'ALL') {
       logs = logs.filter((l) => l.entityType.toUpperCase() === entityType.toUpperCase());
+    }
+    if (company && company !== 'ALL') {
+      logs = logs.filter((l) => {
+        if (l.company) return l.company === company;
+        if (company === 'AMBICA_PANELS') return l.entityId.includes('AP') || l.details.toLowerCase().includes('panel');
+        return !l.entityId.includes('AP') && !l.details.toLowerCase().includes('panel');
+      });
     }
     if (search && search.trim()) {
       const q = search.toLowerCase().trim();
@@ -279,21 +302,26 @@ export class AuditService {
     return logs;
   }
 
-  public static async getAuditStats(): Promise<AuditStats> {
+  public static async getAuditStats(company?: CompanyEntity | 'ALL'): Promise<AuditStats> {
     await this.init();
     await this.refreshFromCloud();
-    const uniqueIps = new Set<string>();
-    this.loginLogs.forEach((l) => uniqueIps.add(l.ipAddress));
-    this.editLogs.forEach((e) => uniqueIps.add(e.ipAddress));
-    this.exportLogs.forEach((x) => uniqueIps.add(x.ipAddress));
 
-    const ipChangesCount = this.loginLogs.filter((l) => l.ipChanged).length;
+    const exports = await this.getExportLogs(company);
+    const logins = await this.getLoginLogs(company);
+    const edits = await this.getEditLogs(undefined, undefined, company);
+
+    const uniqueIps = new Set<string>();
+    logins.forEach((l) => uniqueIps.add(l.ipAddress));
+    edits.forEach((e) => uniqueIps.add(e.ipAddress));
+    exports.forEach((x) => uniqueIps.add(x.ipAddress));
+
+    const ipChangesCount = logins.filter((l) => l.ipChanged).length;
 
     return {
-      totalExports: this.exportLogs.length,
-      totalLogins: this.loginLogs.length,
+      totalExports: exports.length,
+      totalLogins: logins.length,
       ipChangesCount,
-      totalEdits: this.editLogs.length,
+      totalEdits: edits.length,
       uniqueIps: uniqueIps.size,
     };
   }

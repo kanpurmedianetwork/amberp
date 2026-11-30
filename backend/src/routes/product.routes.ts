@@ -9,7 +9,8 @@ productRouter.get('/', authMiddleware, async (req: AuthenticatedRequest, res: Re
   try {
     const q = req.query.q as string | undefined;
     const activeOnly = req.query.active === 'true';
-    const products = await SheetsService.getProducts(q, activeOnly);
+    const company = req.query.company as any;
+    const products = await SheetsService.getProducts(q, activeOnly, company);
     res.json({ products });
   } catch (err: any) {
     res.status(500).json({ error: err.message || 'Failed to fetch products.' });
@@ -18,11 +19,11 @@ productRouter.get('/', authMiddleware, async (req: AuthenticatedRequest, res: Re
 
 productRouter.post('/', authMiddleware, requireRole(['ADMIN']), async (req: AuthenticatedRequest, res: Response) => {
   try {
-    const { description, notes, active } = req.body;
+    const { description, notes, active, company } = req.body;
     if (!description || !description.trim()) {
       return res.status(400).json({ error: 'Product description is required.' });
     }
-    const product = await SheetsService.saveProduct({ description, notes, active });
+    const product = await SheetsService.saveProduct({ description, notes, active, company });
     const ip = AuditService.getClientIp(req);
     const userAgent = req.headers['user-agent'] || 'Unknown Device';
     AuditService.recordEdit({
@@ -31,8 +32,9 @@ productRouter.post('/', authMiddleware, requireRole(['ADMIN']), async (req: Auth
       action: 'CREATE',
       entityType: 'PRODUCT',
       entityId: product.id,
-      details: `Created product "${product.description}"`,
+      details: `Created product "${product.description}" [${product.company || 'AMBICA_ENGINEERS'}]`,
       userAgent,
+      company: product.company,
     }).catch(() => {});
     res.status(201).json({ product, message: 'Product created successfully.' });
   } catch (err: any) {

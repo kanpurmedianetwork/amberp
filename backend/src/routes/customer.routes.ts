@@ -8,7 +8,8 @@ export const customerRouter = Router();
 customerRouter.get('/', authMiddleware, async (req: AuthenticatedRequest, res: Response) => {
   try {
     const q = req.query.q as string | undefined;
-    const customers = await SheetsService.getCustomers(q);
+    const company = req.query.company as any;
+    const customers = await SheetsService.getCustomers(q, company);
     res.json({ customers });
   } catch (err: any) {
     res.status(500).json({ error: err.message || 'Failed to fetch customers.' });
@@ -29,7 +30,7 @@ customerRouter.get('/:id', authMiddleware, async (req: AuthenticatedRequest, res
 
 customerRouter.post('/', authMiddleware, requireRole(['ADMIN', 'SALES']), async (req: AuthenticatedRequest, res: Response) => {
   try {
-    const { name, contactPerson, designation, phone, email, city, state, notes } = req.body;
+    const { name, contactPerson, designation, phone, email, city, state, notes, company } = req.body;
     if (!name || !name.trim()) {
       return res.status(400).json({ error: 'Customer name is required.' });
     }
@@ -42,6 +43,7 @@ customerRouter.post('/', authMiddleware, requireRole(['ADMIN', 'SALES']), async 
       city,
       state,
       notes,
+      company,
     });
 
     const ip = AuditService.getClientIp(req);
@@ -52,8 +54,9 @@ customerRouter.post('/', authMiddleware, requireRole(['ADMIN', 'SALES']), async 
       action: 'CREATE',
       entityType: 'CUSTOMER',
       entityId: customer.id,
-      details: `Created customer record for ${customer.name} (${customer.city || ''})`,
+      details: `Created customer record for ${customer.name} (${customer.city || ''}) [${customer.company || 'AMBICA_ENGINEERS'}]`,
       userAgent,
+      company: customer.company,
     }).catch(() => {});
 
     res.status(201).json({ customer, message: 'Customer created successfully.' });

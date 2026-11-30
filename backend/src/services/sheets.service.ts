@@ -40,16 +40,16 @@ function parseItemsSummary(summary: string): DocumentItem[] {
   const items: DocumentItem[] = [];
   for (const part of parts) {
     if (!part.trim()) continue;
-    const match = part.match(/^(.*?)\s*\|\s*Qty:\s*(\d+(?:\.\d+)?)(?:\s*\|\s*Rate:\s*(\d+(?:\.\d+)?))?(?:\s*\|\s*HSN:\s*([A-Za-z0-9]+))?/i);
+    const match = part.match(/^(.*?)\s*\|\s*Qty:\s*([0-9,]+(?:\.\d+)?)(?:\s*\|\s*Rate:\s*[₹Rs\.\s]*([0-9,]+(?:\.\d+)?))?(?:\s*\|\s*HSN:\s*([A-Za-z0-9]+))?/i);
     if (match) {
-      const qty = parseFloat(match[2]);
-      const unitPrice = match[3] ? parseFloat(match[3]) : undefined;
+      const qty = parseFloat(match[2].replace(/,/g, ''));
+      const unitPrice = match[3] ? parseFloat(match[3].replace(/,/g, '')) : undefined;
       const hsn = match[4] ? match[4].trim() : undefined;
       items.push({
         description: match[1].trim(),
-        qty,
-        unitPrice,
-        amount: unitPrice ? qty * unitPrice : undefined,
+        qty: isNaN(qty) ? 1 : qty,
+        unitPrice: (unitPrice && !isNaN(unitPrice)) ? unitPrice : undefined,
+        amount: (unitPrice && !isNaN(unitPrice) && qty) ? qty * unitPrice : undefined,
         hsn,
       });
     } else {
@@ -132,8 +132,8 @@ export class SheetsService {
   // ==========================================
   public static async getDashboardStats(company?: CompanyEntity | 'ALL'): Promise<DashboardStats> {
     await this.init();
-    const customers = await this.getCustomers();
-    const products = await this.getProducts();
+    const customers = await this.getCustomers(undefined, company);
+    const products = await this.getProducts(undefined, false, company);
     const enquiries = await this.getEnquiries(undefined, undefined, company);
     const orders = await this.getOrders(undefined, company);
     const quotations = await this.getQuotations(undefined, company);
@@ -261,7 +261,7 @@ export class SheetsService {
   // ==========================================
   // CUSTOMERS (PARTY_MASTER)
   // ==========================================
-  public static async getCustomers(query?: string): Promise<Customer[]> {
+  public static async getCustomers(query?: string, company?: CompanyEntity | 'ALL'): Promise<Customer[]> {
     await this.init();
     const sheet = this.workbook!.getWorksheet('PARTY_MASTER');
     if (!sheet) return [];
@@ -275,6 +275,29 @@ export class SheetsService {
       const name = clean(row.getCell(2).value);
       if (!name) return;
 
+      const rawComp = clean(row.getCell(12).value);
+      let entity: CompanyEntity;
+      if (rawComp === 'AMBICA_PANELS' || rawComp === 'AMBICA_ENGINEERS') {
+        entity = rawComp as CompanyEntity;
+      } else {
+        const fullDesc = (name + ' ' + clean(row.getCell(11).value)).toLowerCase();
+        if (
+          fullDesc.includes('panel') ||
+          fullDesc.includes('decorative') ||
+          fullDesc.includes('surface') ||
+          fullDesc.includes('texture') ||
+          fullDesc.includes('ply')
+        ) {
+          entity = 'AMBICA_PANELS';
+        } else {
+          entity = 'AMBICA_ENGINEERS';
+        }
+      }
+
+      if (company && company !== 'ALL' && entity !== company) {
+        return;
+      }
+
       const customer: Customer = {
         id: id || `CUST-${String(rowNumber - 1).padStart(4, '0')}`,
         name,
@@ -287,6 +310,7 @@ export class SheetsService {
         firstActivity: clean(row.getCell(9).value),
         latestActivity: clean(row.getCell(10).value),
         notes: clean(row.getCell(11).value),
+        company: entity,
       };
 
       if (
@@ -325,6 +349,7 @@ export class SheetsService {
       if (m) maxNum = Math.max(maxNum, parseInt(m[1], 10));
     });
 
+    const targetComp: CompanyEntity = data.company || 'AMBICA_ENGINEERS';
     const newId = `CUST-${String(maxNum + 1).padStart(4, '0')}`;
     const newCustomer: Customer = {
       id: newId,
@@ -338,6 +363,7 @@ export class SheetsService {
       firstActivity: new Date().toISOString().split('T')[0],
       latestActivity: new Date().toISOString().split('T')[0],
       notes: data.notes?.trim() || '',
+      company: targetComp,
     };
 
     const newRow = sheet.addRow([
@@ -352,6 +378,7 @@ export class SheetsService {
       newCustomer.firstActivity,
       newCustomer.latestActivity,
       newCustomer.notes,
+      newCustomer.company,
     ]);
     newRow.commit();
 
@@ -387,6 +414,7 @@ export class SheetsService {
     if (data.state !== undefined) row.getCell(8).value = data.state.trim();
     row.getCell(10).value = new Date().toISOString().split('T')[0];
     if (data.notes !== undefined) row.getCell(11).value = data.notes.trim();
+    if (data.company !== undefined) row.getCell(12).value = data.company;
 
     row.commit();
     await this.saveWorkbook();
@@ -398,7 +426,7 @@ export class SheetsService {
   // ==========================================
   // PRODUCTS (PRODUCT_MASTER)
   // ==========================================
-  public static async getProducts(query?: string, activeOnly = false): Promise<Product[]> {
+  public static async getProducts(query?: string, activeOnly = false, company?: CompanyEntity | 'ALL'): Promise<Product[]> {
     await this.init();
     const sheet = this.workbook!.getWorksheet('PRODUCT_MASTER');
     if (!sheet) return [];
@@ -416,6 +444,32 @@ export class SheetsService {
 
       if (activeOnly && !isActive) return;
 
+      const rawComp = clean(row.getCell(8).value);
+      let entity: CompanyEntity;
+      if (rawComp === 'AMBICA_PANELS' || rawComp === 'AMBICA_ENGINEERS') {
+        entity = rawComp as CompanyEntity;
+      } else {
+        const fullDesc = (desc + ' ' + clean(row.getCell(6).value)).toLowerCase();
+        if (
+          fullDesc.includes('plate') ||
+          fullDesc.includes('panel') ||
+          fullDesc.includes('mould') ||
+          fullDesc.includes('surface') ||
+          fullDesc.includes('texture') ||
+          fullDesc.includes('laminate') ||
+          fullDesc.includes('hpl') ||
+          fullDesc.includes('cladding')
+        ) {
+          entity = 'AMBICA_PANELS';
+        } else {
+          entity = 'AMBICA_ENGINEERS';
+        }
+      }
+
+      if (company && company !== 'ALL' && entity !== company) {
+        return;
+      }
+
       const product: Product = {
         id: clean(row.getCell(1).value) || `PROD-${String(rowNumber - 1).padStart(4, '0')}`,
         description: desc,
@@ -424,6 +478,7 @@ export class SheetsService {
         oldPrice: parseFloat(clean(row.getCell(5).value)) || 0,
         notes: clean(row.getCell(6).value),
         active: isActive,
+        company: entity,
       };
 
       if (!q || product.description.toLowerCase().includes(q) || product.id.toLowerCase().includes(q)) {
@@ -446,6 +501,7 @@ export class SheetsService {
       if (m) maxNum = Math.max(maxNum, parseInt(m[1], 10));
     });
 
+    const targetComp: CompanyEntity = data.company || 'AMBICA_ENGINEERS';
     const newId = `PROD-${String(maxNum + 1).padStart(4, '0')}`;
     const newProduct: Product = {
       id: newId,
@@ -455,6 +511,7 @@ export class SheetsService {
       oldPrice: 0,
       notes: data.notes?.trim() || '',
       active: data.active !== undefined ? data.active : true,
+      company: targetComp,
     };
 
     const row = sheet.addRow([
@@ -465,6 +522,7 @@ export class SheetsService {
       '',
       newProduct.notes,
       newProduct.active ? 'Yes' : 'No',
+      newProduct.company,
     ]);
     row.commit();
 
@@ -495,6 +553,7 @@ export class SheetsService {
     }
     if (data.notes !== undefined) row.getCell(6).value = data.notes.trim();
     if (data.active !== undefined) row.getCell(7).value = data.active ? 'Yes' : 'No';
+    if (data.company !== undefined) row.getCell(8).value = data.company;
 
     row.commit();
     await this.saveWorkbook();
@@ -817,16 +876,33 @@ export class SheetsService {
       if (company && company !== 'ALL' && entity !== company) return;
 
       const allSummary = clean(row.getCell(15).value);
-      const items = parseItemsSummary(allSummary);
+      let items = parseItemsSummary(allSummary);
 
       if (items.length === 0) {
         for (let i = 0; i < 20; i++) {
           const descCol = 16 + i * 7;
           const qtyCol = 17 + i * 7;
+          const priceCol = 18 + i * 7;
+          const amountCol = 19 + i * 7;
           const desc = clean(row.getCell(descCol).value);
           const qty = parseFloat(clean(row.getCell(qtyCol).value));
-          if (desc && qty > 0) items.push({ description: desc, qty });
+          const unitPrice = parseFloat(clean(row.getCell(priceCol).value)) || undefined;
+          const amount = parseFloat(clean(row.getCell(amountCol).value)) || (unitPrice && qty ? unitPrice * qty : undefined);
+          if (desc && qty > 0) items.push({ description: desc, qty, unitPrice, amount });
         }
+      } else {
+        items = items.map((it, i) => {
+          if (!it.unitPrice) {
+            const priceCol = 18 + i * 7;
+            const amountCol = 19 + i * 7;
+            const colPrice = parseFloat(clean(row.getCell(priceCol).value));
+            const colAmount = parseFloat(clean(row.getCell(amountCol).value));
+            if (colPrice && colPrice > 0) {
+              return { ...it, unitPrice: colPrice, amount: colAmount || (it.qty * colPrice) };
+            }
+          }
+          return it;
+        });
       }
 
       const order: Order = {
@@ -913,9 +989,12 @@ export class SheetsService {
 
     for (let i = 0; i < 20; i++) {
       if (i < enquiry.items.length) {
-        rowValues.push(enquiry.items[i].description.trim());
-        rowValues.push(enquiry.items[i].qty);
-        rowValues.push('', '', '', '', '');
+        const item = enquiry.items[i];
+        rowValues.push(item.description.trim());
+        rowValues.push(item.qty);
+        rowValues.push(item.unitPrice || '');
+        rowValues.push(item.amount || (item.unitPrice && item.qty ? item.unitPrice * item.qty : ''));
+        rowValues.push('', '', '');
       } else {
         rowValues.push('', '', '', '', '', '', '');
       }
@@ -943,7 +1022,9 @@ export class SheetsService {
           idx + 1,
           it.description.trim(),
           it.qty,
-          '', '', '', '', '', // Price, Avail, Pay, Remarks, Amount
+          it.unitPrice || '',
+          '', '', '',
+          it.amount || (it.unitPrice && it.qty ? it.unitPrice * it.qty : ''), // Price, Avail, Pay, Remarks, Amount
           enquiryId, // Source Group ID
         ]);
         itemRow.commit();
@@ -1023,14 +1104,27 @@ export class SheetsService {
       if (company && company !== 'ALL' && entity !== company) return;
 
       const allSummary = clean(row.getCell(14).value);
-      const items = parseItemsSummary(allSummary);
+      let items = parseItemsSummary(allSummary);
 
       if (items.length === 0) {
         for (let i = 0; i < 20; i++) {
           const desc = clean(row.getCell(15 + i * 7).value);
           const qty = parseFloat(clean(row.getCell(16 + i * 7).value));
-          if (desc && qty > 0) items.push({ description: desc, qty });
+          const unitPrice = parseFloat(clean(row.getCell(17 + i * 7).value)) || undefined;
+          const amount = parseFloat(clean(row.getCell(18 + i * 7).value)) || (unitPrice && qty ? unitPrice * qty : undefined);
+          if (desc && qty > 0) items.push({ description: desc, qty, unitPrice, amount });
         }
+      } else {
+        items = items.map((it, i) => {
+          if (!it.unitPrice) {
+            const colPrice = parseFloat(clean(row.getCell(17 + i * 7).value));
+            const colAmount = parseFloat(clean(row.getCell(18 + i * 7).value));
+            if (colPrice && colPrice > 0) {
+              return { ...it, unitPrice: colPrice, amount: colAmount || (it.qty * colPrice) };
+            }
+          }
+          return it;
+        });
       }
 
       const qtn: Quotation = {
@@ -1089,9 +1183,12 @@ export class SheetsService {
 
     for (let i = 0; i < 20; i++) {
       if (i < qtn.items.length) {
-        rowValues.push(qtn.items[i].description.trim());
-        rowValues.push(qtn.items[i].qty);
-        rowValues.push('', '', '', '', '');
+        const item = qtn.items[i];
+        rowValues.push(item.description.trim());
+        rowValues.push(item.qty);
+        rowValues.push(item.unitPrice || '');
+        rowValues.push(item.amount || (item.unitPrice && item.qty ? item.unitPrice * item.qty : ''));
+        rowValues.push('', '', '');
       } else {
         rowValues.push('', '', '', '', '', '', '');
       }
@@ -1118,7 +1215,10 @@ export class SheetsService {
           qtn.email || '',
           it.description.trim(),
           it.qty,
-          '', '', qtn.status, '',
+          it.unitPrice || '',
+          it.amount || (it.unitPrice && it.qty ? it.unitPrice * it.qty : ''),
+          qtn.status,
+          '',
           qtn.id,
           idx + 1,
           '', '', '', qtn.sourceEnquiryId,
@@ -1154,14 +1254,27 @@ export class SheetsService {
       if (company && company !== 'ALL' && entity !== company) return;
 
       const allSummary = clean(row.getCell(19).value);
-      const items = parseItemsSummary(allSummary);
+      let items = parseItemsSummary(allSummary);
 
       if (items.length === 0) {
         for (let i = 0; i < 20; i++) {
           const desc = clean(row.getCell(20 + i * 7).value);
           const qty = parseFloat(clean(row.getCell(21 + i * 7).value));
-          if (desc && qty > 0) items.push({ description: desc, qty });
+          const unitPrice = parseFloat(clean(row.getCell(22 + i * 7).value)) || undefined;
+          const amount = parseFloat(clean(row.getCell(23 + i * 7).value)) || (unitPrice && qty ? unitPrice * qty : undefined);
+          if (desc && qty > 0) items.push({ description: desc, qty, unitPrice, amount });
         }
+      } else {
+        items = items.map((it, i) => {
+          if (!it.unitPrice) {
+            const colPrice = parseFloat(clean(row.getCell(22 + i * 7).value));
+            const colAmount = parseFloat(clean(row.getCell(23 + i * 7).value));
+            if (colPrice && colPrice > 0) {
+              return { ...it, unitPrice: colPrice, amount: colAmount || (it.qty * colPrice) };
+            }
+          }
+          return it;
+        });
       }
 
       const pi: ProformaInvoice = {
@@ -1227,9 +1340,12 @@ export class SheetsService {
 
     for (let i = 0; i < 20; i++) {
       if (i < pi.items.length) {
-        rowValues.push(pi.items[i].description.trim());
-        rowValues.push(pi.items[i].qty);
-        rowValues.push('', '', '', '', '');
+        const item = pi.items[i];
+        rowValues.push(item.description.trim());
+        rowValues.push(item.qty);
+        rowValues.push(item.unitPrice || '');
+        rowValues.push(item.amount || (item.unitPrice && item.qty ? item.unitPrice * item.qty : ''));
+        rowValues.push('', '', '');
       } else {
         rowValues.push('', '', '', '', '', '', '');
       }
@@ -1256,7 +1372,10 @@ export class SheetsService {
           pi.email || '',
           it.description.trim(),
           it.qty,
-          '', '', pi.status, '',
+          it.unitPrice || '',
+          it.amount || (it.unitPrice && it.qty ? it.unitPrice * it.qty : ''),
+          pi.status,
+          '',
           pi.id,
           idx + 1,
           '', '', '', pi.sourceOrderId,
