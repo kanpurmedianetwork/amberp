@@ -14,21 +14,29 @@ const firebaseConfig = {
 export class FirestoreService {
   private static db: Firestore | null = null;
   private static isInitialized = false;
+  private static initPromise: Promise<void> | null = null;
 
   public static async init(): Promise<void> {
     if (this.isInitialized) return;
-    try {
-      const app = getApps().length > 0 ? getApp() : initializeApp(firebaseConfig);
-      const auth = getAuth(app);
-      if (!auth.currentUser) {
-        await signInWithEmailAndPassword(auth, 'mohit@ambicaengineers.in', 'Ambica@Password2026');
+    if (this.initPromise) return this.initPromise;
+
+    this.initPromise = (async () => {
+      try {
+        const app = getApps().length > 0 ? getApp() : initializeApp(firebaseConfig);
+        const auth = getAuth(app);
+        if (!auth.currentUser) {
+          await signInWithEmailAndPassword(auth, 'mohit@ambicaengineers.in', 'Ambica@Password2026');
+        }
+        this.db = getFirestore(app);
+        this.isInitialized = true;
+        console.log('[Firestore] Connected to Cloud Firestore in erp0120');
+      } catch (err: any) {
+        this.initPromise = null;
+        console.warn('[Firestore] Failed to initialize Firestore real-time sync:', err.message);
       }
-      this.db = getFirestore(app);
-      this.isInitialized = true;
-      console.log('[Firestore] Connected to Cloud Firestore in erp0120');
-    } catch (err: any) {
-      console.warn('[Firestore] Failed to initialize Firestore real-time sync:', err.message);
-    }
+    })();
+
+    return this.initPromise;
   }
 
   public static async syncRecord(collectionName: string, id: string, data: any): Promise<void> {

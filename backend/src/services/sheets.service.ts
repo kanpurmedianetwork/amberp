@@ -1504,7 +1504,7 @@ export class SheetsService {
 
     let firestoreMap: Record<string, any> = {};
     try {
-      firestoreMap = await FirestoreService.getRecords('pis');
+      firestoreMap = await FirestoreService.getRecords('proformaInvoices');
     } catch (e) {}
 
     const pis: ProformaInvoice[] = [];
@@ -1669,7 +1669,6 @@ export class SheetsService {
     }
 
     await this.saveWorkbook();
-    FirestoreService.syncRecord('pis', pi.id, pi).catch(() => {});
     FirestoreService.syncRecord('proformaInvoices', pi.id, pi).catch(() => {});
   }
 
@@ -1932,7 +1931,6 @@ export class SheetsService {
     }
 
     await this.saveWorkbook();
-    await FirestoreService.syncRecord('pis', id, updatedPI);
     await FirestoreService.syncRecord('proformaInvoices', id, updatedPI);
 
     return updatedPI;
