@@ -226,10 +226,10 @@ function PIContent() {
                     </td>
                   </tr>
                 ) : (
-                  pis.map((pi) => {
+                  pis.map((pi, idx) => {
                     const isPanels = pi.company === 'AMBICA_PANELS' || pi.id.includes('APIPL');
                     return (
-                      <tr key={pi.id} className="hover:bg-slate-50 transition-colors">
+                      <tr key={`${pi.id}-${idx}`} className="hover:bg-slate-50 transition-colors">
                         <td className={`px-4 py-3 font-mono font-bold ${isPanels ? 'text-indigo-600' : 'text-emerald-700'}`}>
                           <button
                             type="button"

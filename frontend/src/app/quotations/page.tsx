@@ -226,10 +226,10 @@ function QuotationsContent() {
                     </td>
                   </tr>
                 ) : (
-                  quotations.map((q) => {
+                  quotations.map((q, idx) => {
                     const isPanels = q.company === 'AMBICA_PANELS' || q.id.includes('APIPL');
                     return (
-                      <tr key={q.id} className="hover:bg-slate-50 transition-colors">
+                      <tr key={`${q.id}-${idx}`} className="hover:bg-slate-50 transition-colors">
                         <td className={`px-4 py-3 font-mono font-bold ${isPanels ? 'text-indigo-600' : 'text-orange-600'}`}>
                           <button
                             type="button"

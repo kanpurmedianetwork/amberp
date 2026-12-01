@@ -217,10 +217,10 @@ function OrdersContent() {
                     </td>
                   </tr>
                 ) : (
-                  orders.map((ord) => {
+                  orders.map((ord, idx) => {
                     const isPanels = ord.company === 'AMBICA_PANELS' || ord.id.includes('AP/');
                     return (
-                      <tr key={ord.id} className="hover:bg-slate-50 transition-colors">
+                      <tr key={`${ord.id}-${idx}`} className="hover:bg-slate-50 transition-colors">
                         <td className={`px-4 py-3 font-mono font-bold ${isPanels ? 'text-indigo-600' : 'text-emerald-700'}`}>
                           {ord.id}
                         </td>

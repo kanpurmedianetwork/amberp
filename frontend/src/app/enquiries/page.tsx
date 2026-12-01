@@ -198,10 +198,10 @@ export default function EnquiriesPage() {
                     </td>
                   </tr>
                 ) : (
-                  enquiries.map((enq) => {
+                  enquiries.map((enq, idx) => {
                     const isPanels = enq.company === 'AMBICA_PANELS' || enq.id.includes('AP');
                     return (
-                      <tr key={enq.id} className="hover:bg-slate-50 transition-colors">
+                      <tr key={`${enq.id}-${idx}`} className="hover:bg-slate-50 transition-colors">
                         <td className={`px-4 py-3 font-mono font-bold ${isPanels ? 'text-indigo-600' : 'text-orange-600'}`}>
                           <button
                             type="button"
