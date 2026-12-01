@@ -1,110 +1,276 @@
-import { initializeApp, getApps, getApp } from 'firebase/app';
+import { initializeApp, getApps, FirebaseApp } from 'firebase/app';
 import { getAuth, signInWithEmailAndPassword } from 'firebase/auth';
-import { getFirestore, doc, setDoc, getDoc, getDocs, collection, Firestore } from 'firebase/firestore';
+import {
+  getFirestore,
+  doc,
+  setDoc,
+  getDoc,
+  getDocs,
+  deleteDoc,
+  collection,
+  Firestore,
+} from 'firebase/firestore';
+import { initializeApp as initAdminApp, getApps as getAdminApps, cert, App as AdminApp } from 'firebase-admin/app';
+import { getFirestore as getAdminFirestore, Firestore as AdminFirestore } from 'firebase-admin/firestore';
+import { config } from '../config';
+import { CompanyEntity } from '../types';
 
-const firebaseConfig = {
-  apiKey: 'AIzaSyBZd0FTAP6GJ_eTXNhqMzRd5BDPGslGA6g',
-  authDomain: 'erp0120.firebaseapp.com',
-  projectId: 'erp0120',
-  storageBucket: 'erp0120.firebasestorage.app',
-  messagingSenderId: '33361940877',
-  appId: '1:33361940877:web:38a704ce72c8e697ba6dc4',
-};
+export interface CompanyDbStatus {
+  company: CompanyEntity;
+  configured: boolean;
+  connected: boolean;
+  projectId: string | null;
+  mode: 'admin' | 'client' | 'unconfigured';
+  error?: string;
+}
+
+type DbHandle =
+  | { kind: 'client'; db: Firestore }
+  | { kind: 'admin'; db: AdminFirestore };
 
 export class FirestoreService {
-  private static db: Firestore | null = null;
-  private static isInitialized = false;
-  private static initPromise: Promise<void> | null = null;
+  private static handles: Partial<Record<CompanyEntity, DbHandle>> = {};
+  private static initPromises: Partial<Record<CompanyEntity, Promise<DbHandle | null>>> = {};
+  private static initErrors: Partial<Record<CompanyEntity, string>> = {};
+  private static warnLogged: Partial<Record<CompanyEntity, boolean>> = {};
 
-  public static async init(): Promise<void> {
-    if (this.isInitialized) return;
-    if (this.initPromise) return this.initPromise;
+  public static isConfigured(company: CompanyEntity): boolean {
+    const cfg = config.firebaseProjects[company];
+    if (!cfg) return false;
+    if (cfg.serviceAccountJson) return true;
+    return Boolean(cfg.projectId && cfg.apiKey && cfg.authDomain);
+  }
 
-    this.initPromise = (async () => {
+  private static getOrCreateAdminApp(company: CompanyEntity, saRaw: string): AdminApp {
+    const appName = `admin-${company.toLowerCase()}`;
+    const existing = getAdminApps().find((a) => a.name === appName);
+    if (existing) return existing;
+
+    const serviceAccount = JSON.parse(saRaw);
+    return initAdminApp(
+      {
+        credential: cert(serviceAccount),
+        projectId: serviceAccount.project_id || config.firebaseProjects[company].projectId,
+      },
+      appName
+    );
+  }
+
+  private static getOrCreateClientApp(company: CompanyEntity): FirebaseApp {
+    const appName = `client-${company.toLowerCase()}`;
+    const existing = getApps().find((a) => a.name === appName);
+    if (existing) return existing;
+
+    const cfg = config.firebaseProjects[company];
+    return initializeApp(
+      {
+        apiKey: cfg.apiKey,
+        authDomain: cfg.authDomain,
+        projectId: cfg.projectId,
+        storageBucket: cfg.storageBucket,
+        messagingSenderId: cfg.messagingSenderId,
+        appId: cfg.appId,
+      },
+      appName
+    );
+  }
+
+  public static async init(company: CompanyEntity = 'AMBICA_ENGINEERS'): Promise<DbHandle | null> {
+    if (this.handles[company]) return this.handles[company]!;
+    if (this.initPromises[company]) return this.initPromises[company]!;
+
+    const cfg = config.firebaseProjects[company];
+    if (!this.isConfigured(company)) {
+      if (!this.warnLogged[company]) {
+        this.warnLogged[company] = true;
+        console.warn(
+          `[Firestore:${company}] Separate Firebase database not configured yet (set ${
+            company === 'AMBICA_PANELS' ? 'PANELS_FIREBASE_*' : 'ENGINEERS_FIREBASE_*'
+          } in backend/.env).`
+        );
+      }
+      return null;
+    }
+
+    this.initPromises[company] = (async () => {
       try {
-        const app = getApps().length > 0 ? getApp() : initializeApp(firebaseConfig);
-        const auth = getAuth(app);
-        if (!auth.currentUser) {
-          await signInWithEmailAndPassword(auth, 'mohit@ambicaengineers.in', 'Ambica@Password2026');
+        if (cfg.serviceAccountJson) {
+          const adminApp = this.getOrCreateAdminApp(company, cfg.serviceAccountJson);
+          const db = getAdminFirestore(adminApp);
+          const handle: DbHandle = { kind: 'admin', db };
+          this.handles[company] = handle;
+          delete this.initErrors[company];
+          console.log(`[Firestore:${company}] Connected (Admin SDK) to Cloud Firestore in ${cfg.projectId}`);
+          return handle;
         }
-        this.db = getFirestore(app);
-        this.isInitialized = true;
-        console.log('[Firestore] Connected to Cloud Firestore in erp0120');
+
+        const app = this.getOrCreateClientApp(company);
+        const auth = getAuth(app);
+        if (!auth.currentUser && cfg.authEmail && cfg.authPassword) {
+          await signInWithEmailAndPassword(auth, cfg.authEmail, cfg.authPassword);
+        }
+        const db = getFirestore(app);
+        const handle: DbHandle = { kind: 'client', db };
+        this.handles[company] = handle;
+        delete this.initErrors[company];
+        console.log(`[Firestore:${company}] Connected to Cloud Firestore in ${cfg.projectId}`);
+        return handle;
       } catch (err: any) {
-        this.initPromise = null;
-        console.warn('[Firestore] Failed to initialize Firestore real-time sync:', err.message);
+        this.initPromises[company] = undefined;
+        this.initErrors[company] = err.message || 'Initialization failed';
+        console.warn(`[Firestore:${company}] Failed to initialize Firestore:`, err.message);
+        return null;
       }
     })();
 
-    return this.initPromise;
+    return this.initPromises[company]!;
   }
 
-  public static async syncRecord(collectionName: string, id: string, data: any): Promise<void> {
-    try {
-      await this.init();
-      if (!this.db) return;
-      const cleanId = String(id).replace(/[\/\\]/g, '_').trim();
-      const sanitized = JSON.parse(
-        JSON.stringify(data, (key, value) => (value === undefined ? null : value))
-      );
-      const ref = doc(this.db, collectionName, cleanId);
+  public static async getDatabaseStatus(): Promise<Record<CompanyEntity, CompanyDbStatus>> {
+    const companies: CompanyEntity[] = ['AMBICA_ENGINEERS', 'AMBICA_PANELS'];
+    const result = {} as Record<CompanyEntity, CompanyDbStatus>;
+
+    for (const company of companies) {
+      const configured = this.isConfigured(company);
+      const cfg = config.firebaseProjects[company];
+      let handle: DbHandle | null = null;
+      if (configured) {
+        handle = await this.init(company);
+      }
+
+      result[company] = {
+        company,
+        configured,
+        connected: Boolean(handle),
+        projectId: cfg.projectId || null,
+        mode: !configured ? 'unconfigured' : handle?.kind || 'unconfigured',
+        error: this.initErrors[company],
+      };
+    }
+
+    return result;
+  }
+
+  private static requireConfiguredMessage(company: CompanyEntity): string {
+    const label = company === 'AMBICA_PANELS' ? 'Ambica Panels' : 'Ambica Engineers';
+    const prefix = company === 'AMBICA_PANELS' ? 'PANELS_FIREBASE_*' : 'ENGINEERS_FIREBASE_*';
+    return `${label} separate Firebase database is not configured yet. Add ${prefix} credentials in backend/.env.`;
+  }
+
+  public static async syncRecord(
+    company: CompanyEntity,
+    collectionName: string,
+    id: string,
+    data: any
+  ): Promise<void> {
+    if (!this.isConfigured(company)) {
+      throw new Error(this.requireConfiguredMessage(company));
+    }
+    const handle = await this.init(company);
+    if (!handle) {
+      throw new Error(this.initErrors[company] || `Database connection unavailable for ${company}.`);
+    }
+
+    const cleanId = String(id).replace(/[\/\\]/g, '_').trim();
+    const sanitized = JSON.parse(
+      JSON.stringify(data, (_key, value) => (value === undefined ? null : value))
+    );
+
+    if (handle.kind === 'admin') {
+      await handle.db.collection(collectionName).doc(cleanId).set(sanitized, { merge: true });
+    } else {
+      const ref = doc(handle.db, collectionName, cleanId);
       await setDoc(ref, sanitized, { merge: true });
-    } catch (err: any) {
-      console.warn(`[Firestore] Failed to sync document to ${collectionName}/${id}:`, err.message);
     }
   }
 
-  public static async getRecord(collectionName: string, id: string): Promise<any | null> {
+  public static async getRecord(
+    company: CompanyEntity,
+    collectionName: string,
+    id: string
+  ): Promise<any | null> {
     try {
-      await this.init();
-      if (!this.db) return null;
+      const handle = await this.init(company);
+      if (!handle) return null;
       const cleanId = String(id).replace(/[\/\\]/g, '_').trim();
-      const ref = doc(this.db, collectionName, cleanId);
-      const snap = await getDoc(ref);
-      return snap.exists() ? snap.data() : null;
+
+      if (handle.kind === 'admin') {
+        const snap = await handle.db.collection(collectionName).doc(cleanId).get();
+        return snap.exists ? snap.data() : null;
+      } else {
+        const ref = doc(handle.db, collectionName, cleanId);
+        const snap = await getDoc(ref);
+        return snap.exists() ? snap.data() : null;
+      }
     } catch (err: any) {
-      console.warn(`[Firestore] Failed to get document ${collectionName}/${id}:`, err.message);
+      console.warn(`[Firestore:${company}] Failed to get document ${collectionName}/${id}:`, err.message);
       return null;
     }
   }
 
-  public static async getRecords(collectionName: string): Promise<Record<string, any>> {
+  public static async getRecords(
+    company: CompanyEntity,
+    collectionName: string
+  ): Promise<Record<string, any>> {
     const map: Record<string, any> = {};
     try {
-      await this.init();
-      if (!this.db) return map;
-      const snap = await getDocs(collection(this.db, collectionName));
-      snap.forEach((d) => {
-        map[d.id] = d.data();
-      });
+      const handle = await this.init(company);
+      if (!handle) return map;
+
+      if (handle.kind === 'admin') {
+        const snap = await handle.db.collection(collectionName).get();
+        snap.forEach((d) => {
+          map[d.id] = d.data();
+        });
+      } else {
+        const snap = await getDocs(collection(handle.db, collectionName));
+        snap.forEach((d) => {
+          map[d.id] = d.data();
+        });
+      }
     } catch (err: any) {
-      console.warn(`[Firestore] Failed to get records from ${collectionName}:`, err.message);
+      console.warn(`[Firestore:${company}] Failed to get records from ${collectionName}:`, err.message);
     }
     return map;
   }
 
-  public static async getAuditLogsFromDocLogs(): Promise<{
+  public static async deleteRecord(
+    company: CompanyEntity,
+    collectionName: string,
+    id: string
+  ): Promise<void> {
+    const handle = await this.init(company);
+    if (!handle) {
+      throw new Error(this.requireConfiguredMessage(company));
+    }
+    const cleanId = String(id).replace(/[\/\\]/g, '_').trim();
+
+    if (handle.kind === 'admin') {
+      await handle.db.collection(collectionName).doc(cleanId).delete();
+    } else {
+      await deleteDoc(doc(handle.db, collectionName, cleanId));
+    }
+  }
+
+  public static async getAuditLogsFromDocLogs(company: CompanyEntity = 'AMBICA_ENGINEERS'): Promise<{
     logins: any[];
     exports: any[];
     edits: any[];
   }> {
     const result = { logins: [] as any[], exports: [] as any[], edits: [] as any[] };
     try {
-      await this.init();
-      if (!this.db) return result;
-      const snap = await getDocs(collection(this.db, 'docLogs'));
-      snap.forEach((d) => {
-        const data = d.data();
-        if (data.auditType === 'LOGIN' || d.id.startsWith('LOG-') || data.actionType === 'LOGIN') {
+      const records = await this.getRecords(company, 'docLogs');
+      for (const [docId, data] of Object.entries(records)) {
+        if (data.auditType === 'LOGIN' || docId.startsWith('LOG-') || data.actionType === 'LOGIN') {
           result.logins.push(data);
-        } else if (data.auditType === 'EXPORT' || d.id.startsWith('EXP-')) {
+        } else if (data.auditType === 'EXPORT' || docId.startsWith('EXP-')) {
           result.exports.push(data);
-        } else if (data.auditType === 'EDIT' || d.id.startsWith('EDT-')) {
+        } else if (data.auditType === 'EDIT' || docId.startsWith('EDT-')) {
           result.edits.push(data);
         }
-      });
+      }
     } catch (err: any) {
-      console.warn('[Firestore] Failed to read audit logs from docLogs:', err.message);
+      console.warn(`[Firestore:${company}] Failed to read audit logs from docLogs:`, err.message);
     }
     return result;
   }

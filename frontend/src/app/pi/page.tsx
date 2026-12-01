@@ -101,7 +101,7 @@ function PIContent() {
     setErrorMsg('');
     setSuccessMsg('');
     try {
-      const res = await apiRequest<{ docNo: string; pdfUrl: string; xlsxPath: string }>('/pi/generate', {
+      const res = await apiRequest<{ docNo: string; pdfUrl: string }>('/pi/generate', {
         method: 'POST',
         body: JSON.stringify({ orderId: selectedOrderId }),
       });
@@ -126,7 +126,7 @@ function PIContent() {
     <div>
       <Header
         title="Proforma Invoice Generator (PI)"
-        subtitle="Produce genuine editable XLSX and pixel-perfect PDF Proforma Invoices with standard bank & terms"
+        subtitle="Produce high-fidelity HTML & PDF Proforma Invoices with standard bank & terms"
       />
 
       <main className="p-6 space-y-6 max-w-7xl">
@@ -309,17 +309,7 @@ function PIContent() {
                             title="Open, print, or save as PDF"
                           >
                             <Printer className={`w-3.5 h-3.5 ${isPanels ? 'text-indigo-600' : 'text-orange-600'}`} />
-                            <span>Print</span>
-                          </a>
-                          <a
-                            href={pi.sheetUrl || `/api/documents/excel?type=pi&id=${encodeURIComponent(pi.id)}`}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="inline-flex items-center gap-1 px-2.5 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-300 rounded text-xs font-medium transition-colors"
-                            title="Download Excel Worksheet"
-                          >
-                            <Download className="w-3.5 h-3.5 text-emerald-600" />
-                            <span>XLSX</span>
+                            <span>Print / PDF</span>
                           </a>
                         </td>
                       </tr>

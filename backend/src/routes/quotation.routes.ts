@@ -1,7 +1,8 @@
 import { Router, Response } from 'express';
-import { SheetsService } from '../services/sheets.service';
+import { DatabaseService } from '../services/database.service';
 import { DocumentService } from '../services/document.service';
 import { AuditService } from '../services/audit.service';
+import { resolveCompanyEntity } from '../config';
 import { authMiddleware, requireRole, AuthenticatedRequest } from '../middleware/auth.middleware';
 
 export const quotationRouter = Router();
@@ -10,7 +11,7 @@ quotationRouter.get('/', authMiddleware, async (req: AuthenticatedRequest, res: 
   try {
     const search = req.query.search as string | undefined;
     const company = req.query.company as any;
-    const quotations = await SheetsService.getQuotations(search, company);
+    const quotations = await DatabaseService.getQuotations(search, company);
     res.json({ quotations });
   } catch (err: any) {
     res.status(500).json({ error: err.message || 'Failed to fetch quotations.' });
@@ -34,6 +35,7 @@ quotationRouter.post('/generate', authMiddleware, requireRole(['ADMIN', 'SALES']
       entityId: result.docNo,
       details: `Generated Quotation ${result.docNo} from enquiry ${enquiryId}`,
       userAgent,
+      company: resolveCompanyEntity(result.docNo),
     }).catch(() => {});
     res.status(201).json({
       message: `Quotation ${result.docNo} generated successfully.`,
@@ -54,7 +56,7 @@ quotationRouter.put('/:id', authMiddleware, requireRole(['ADMIN', 'SALES', 'OPER
 
     const ip = AuditService.getClientIp(req);
     const userAgent = (req.headers['user-agent'] as string) || 'Unknown Device';
-    const updated = await SheetsService.updateQuotation(
+    const updated = await DatabaseService.updateQuotation(
       id,
       { items, remarks, changeNote },
       { name: req.user!.name, email: req.user!.email, role: req.user!.role },
@@ -85,7 +87,7 @@ quotationRouter.put('/:id', authMiddleware, requireRole(['ADMIN', 'SALES', 'OPER
 quotationRouter.get('/:id/history', authMiddleware, async (req: AuthenticatedRequest, res: Response) => {
   try {
     const id = decodeURIComponent(req.params.id);
-    const quotations = await SheetsService.getQuotations();
+    const quotations = await DatabaseService.getQuotations(undefined, resolveCompanyEntity(id));
     const qtn = quotations.find((q) => q.id.toLowerCase() === id.toLowerCase());
     if (!qtn) {
       return res.status(404).json({ error: 'Quotation not found.' });

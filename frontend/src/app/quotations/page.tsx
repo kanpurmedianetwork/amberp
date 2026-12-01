@@ -101,7 +101,7 @@ function QuotationsContent() {
     setErrorMsg('');
     setSuccessMsg('');
     try {
-      const res = await apiRequest<{ docNo: string; pdfUrl: string; xlsxPath: string }>('/quotations/generate', {
+      const res = await apiRequest<{ docNo: string; pdfUrl: string }>('/quotations/generate', {
         method: 'POST',
         body: JSON.stringify({ enquiryId: selectedEnquiryId }),
       });
@@ -126,7 +126,7 @@ function QuotationsContent() {
     <div>
       <Header
         title="Quotation Generator (QUOTATIONS)"
-        subtitle="Produce genuine editable XLSX and pixel-perfect PDF quotations using Ambica template mappings"
+        subtitle="Produce high-fidelity HTML & PDF quotations stored in dedicated company Cloud Firestore databases"
       />
 
       <main className="p-6 space-y-6 max-w-7xl">
@@ -309,17 +309,7 @@ function QuotationsContent() {
                             title="Open, print, or save as PDF"
                           >
                             <Printer className={`w-3.5 h-3.5 ${isPanels ? 'text-indigo-600' : 'text-orange-600'}`} />
-                            <span>Print</span>
-                          </a>
-                          <a
-                            href={q.sheetUrl || `/api/documents/excel?type=quotation&id=${encodeURIComponent(q.id)}`}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="inline-flex items-center gap-1 px-2.5 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-300 rounded text-xs font-medium transition-colors"
-                            title="Download Excel Worksheet"
-                          >
-                            <Download className="w-3.5 h-3.5 text-emerald-600" />
-                            <span>XLSX</span>
+                            <span>Print / PDF</span>
                           </a>
                         </td>
                       </tr>
@@ -364,7 +354,7 @@ function QuotationsContent() {
                   <div>* Loads entity-specific template and seller details.</div>
                   <div>* Populates Item Description, HSN Code, and Quantity.</div>
                   <div>* Applies rate lookups and 18% GST automatic calculations.</div>
-                  <div>* Produces editable XLSX and pixel-perfect letterhead PDF.</div>
+                  <div>* Produces pixel-perfect letterhead PDF & HTML document.</div>
                 </div>
 
                 <div className="flex items-center justify-end gap-2 pt-4 border-t border-slate-200">

@@ -1,7 +1,8 @@
 import { Router, Response } from 'express';
-import { SheetsService } from '../services/sheets.service';
+import { DatabaseService } from '../services/database.service';
 import { DocumentService } from '../services/document.service';
 import { AuditService } from '../services/audit.service';
+import { resolveCompanyEntity } from '../config';
 import { authMiddleware, requireRole, AuthenticatedRequest } from '../middleware/auth.middleware';
 
 export const piRouter = Router();
@@ -10,7 +11,7 @@ piRouter.get('/', authMiddleware, async (req: AuthenticatedRequest, res: Respons
   try {
     const search = req.query.search as string | undefined;
     const company = req.query.company as any;
-    const pis = await SheetsService.getPIs(search, company);
+    const pis = await DatabaseService.getPIs(search, company);
     res.json({ pis });
   } catch (err: any) {
     res.status(500).json({ error: err.message || 'Failed to fetch Proforma Invoices.' });
@@ -34,6 +35,7 @@ piRouter.post('/generate', authMiddleware, requireRole(['ADMIN', 'OPERATIONS']),
       entityId: result.docNo,
       details: `Generated Proforma Invoice ${result.docNo} from order/quotation ${orderId}`,
       userAgent,
+      company: resolveCompanyEntity(result.docNo),
     }).catch(() => {});
     res.status(201).json({
       message: `Proforma Invoice ${result.docNo} generated successfully.`,
@@ -54,7 +56,7 @@ piRouter.put('/:id', authMiddleware, requireRole(['ADMIN', 'OPERATIONS', 'SALES'
 
     const ip = AuditService.getClientIp(req);
     const userAgent = (req.headers['user-agent'] as string) || 'Unknown Device';
-    const updated = await SheetsService.updatePI(
+    const updated = await DatabaseService.updatePI(
       id,
       { items, remarks, changeNote },
       { name: req.user!.name, email: req.user!.email, role: req.user!.role },
@@ -85,7 +87,7 @@ piRouter.put('/:id', authMiddleware, requireRole(['ADMIN', 'OPERATIONS', 'SALES'
 piRouter.get('/:id/history', authMiddleware, async (req: AuthenticatedRequest, res: Response) => {
   try {
     const id = decodeURIComponent(req.params.id);
-    const pis = await SheetsService.getPIs();
+    const pis = await DatabaseService.getPIs(undefined, resolveCompanyEntity(id));
     const pi = pis.find((p) => p.id.toLowerCase() === id.toLowerCase());
     if (!pi) {
       return res.status(404).json({ error: 'Proforma Invoice not found.' });

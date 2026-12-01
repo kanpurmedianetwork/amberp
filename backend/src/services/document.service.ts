@@ -1,11 +1,9 @@
 import fs from 'fs';
 import path from 'path';
 import os from 'os';
-import ExcelJS from 'exceljs';
-import { google, drive_v3 } from 'googleapis';
 import { config, resolveCompanyEntity, getCompanyProfile } from '../config';
-import { Quotation, ProformaInvoice, DocumentItem, DocLogEntry, CompanyEntity } from '../types';
-import { SheetsService } from './sheets.service';
+import { Quotation, ProformaInvoice, DocumentItem, CompanyEntity } from '../types';
+import { DatabaseService } from './database.service';
 import { SequenceService } from './sequence.service';
 import { renderHtmlToPdf } from './pdf.service';
 import { R2Service } from './r2.service';
@@ -15,28 +13,6 @@ const outputBaseDir = (process.env.VERCEL || process.env.AWS_LAMBDA_FUNCTION_NAM
   : path.resolve(__dirname, '../../output');
 
 export class DocumentService {
-  private static driveApi: drive_v3.Drive | null = null;
-  private static isDriveInitialized = false;
-
-  private static initDrive(): drive_v3.Drive | null {
-    if (this.isDriveInitialized) return this.driveApi;
-    if (config.googleServiceAccountEmail && config.googleServiceAccountPrivateKey) {
-      try {
-        const auth = new google.auth.JWT({
-          email: config.googleServiceAccountEmail,
-          key: config.googleServiceAccountPrivateKey,
-          scopes: ['https://www.googleapis.com/auth/drive'],
-        });
-        this.driveApi = google.drive({ version: 'v3', auth });
-        console.log('Connected to Google Drive API.');
-      } catch (err) {
-        console.warn('Google Drive API auth failed:', err);
-      }
-    }
-    this.isDriveInitialized = true;
-    return this.driveApi;
-  }
-
   private static getLogoBase64(): string {
     if (fs.existsSync(config.logoPath)) {
       const bitmap = fs.readFileSync(config.logoPath);
@@ -231,7 +207,10 @@ export class DocumentService {
     return h;
   }
 
-  public static async enrichItemsWithCalculations(items: DocumentItem[]): Promise<{
+  public static async enrichItemsWithCalculations(
+    items: DocumentItem[],
+    company?: CompanyEntity
+  ): Promise<{
     items: DocumentItem[];
     totals: {
       subTotal: number;
@@ -242,7 +221,7 @@ export class DocumentService {
       totalInWords: string;
     };
   }> {
-    const products = await SheetsService.getProducts();
+    const products = await DatabaseService.getProducts(undefined, false, company);
     const cleanStr = (s: string) => (s || '').toLowerCase().replace(/[^a-z0-9]/g, '');
 
     const enriched: DocumentItem[] = (items || []).map((it) => {
@@ -301,31 +280,28 @@ export class DocumentService {
   }
 
   // ==========================================
-  // QUOTATION GENERATOR
+  // QUOTATION GENERATOR (HTML & PDF ONLY)
   // ==========================================
   public static async generateQuotation(enquiryId: string): Promise<{
     docNo: string;
-    xlsxPath: string;
     pdfPath: string;
-    sheetUrl: string;
     pdfUrl: string;
   }> {
-    await SheetsService.init();
-    const enquiry = await SheetsService.getEnquiryById(enquiryId);
+    await DatabaseService.init();
+    const enquiry = await DatabaseService.getEnquiryById(enquiryId);
     if (!enquiry) throw new Error(`Enquiry ${enquiryId} not found.`);
 
     const company: CompanyEntity = enquiry.company || resolveCompanyEntity(enquiry.id);
-    const profile = getCompanyProfile(company);
 
-    // Check if quotation already exists for this enquiry in _DOC_LOG
-    const docLogs = await SheetsService.getDocLog();
+    // Check if quotation already exists for this enquiry in company docLogs
+    const docLogs = await DatabaseService.getDocLog(undefined, 'QUOTATION', company);
     const existingLog = docLogs.find(
       (l) => l.type === 'QUOTATION' && l.sourceDocument.toLowerCase() === enquiryId.toLowerCase()
     );
 
     let docNo = existingLog ? existingLog.documentNo : '';
     if (!docNo) {
-      const quotations = await SheetsService.getQuotations();
+      const quotations = await DatabaseService.getQuotations(undefined, company);
       let maxQuo = 0;
       quotations.forEach((q) => {
         if (company === 'AMBICA_PANELS') {
@@ -350,80 +326,18 @@ export class DocumentService {
 
     const safeDocName = docNo.replace(/[\/\\:]/g, '_');
     const safeCustName = enquiry.customer.replace(/[\/\\:?*"<>|]/g, '-').trim();
-    const docDir = path.join(outputBaseDir, 'Quotations', safeDocName);
+    const docDir = path.join(outputBaseDir, company, 'Quotations', safeDocName);
     fs.mkdirSync(docDir, { recursive: true });
 
-    const xlsxFileName = `Quotation - ${safeDocName} - ${safeCustName}.xlsx`;
     const pdfFileName = `Quotation - ${safeDocName} - ${safeCustName}.pdf`;
     const htmlFileName = `Quotation - ${safeDocName} - ${safeCustName}.html`;
 
-    const xlsxPath = path.join(docDir, xlsxFileName);
     const pdfPath = path.join(docDir, pdfFileName);
     const htmlPath = path.join(docDir, htmlFileName);
-
-    // 1. Populate XLSX with ExcelJS
-    const wb = new ExcelJS.Workbook();
-    await wb.xlsx.readFile(config.quotationTemplatePath);
-    const sh = wb.getWorksheet('Quotation') || wb.worksheets[0];
-
     const todayDateStr = new Date().toLocaleDateString('en-GB');
+    const calc = await this.enrichItemsWithCalculations(enquiry.items, company);
 
-    sh.getCell('I2').value = docNo;
-    sh.getCell('I3').value = todayDateStr;
-
-    // Seller details (from dynamic profile)
-    sh.getCell('A5').value = profile.fullName;
-    sh.getCell('A6').value = '5th Floor, Sovereign Corporate Tower, Plot No.: A-143';
-    sh.getCell('A7').value = 'Sector - 136, Noida - 201304';
-    sh.getCell('A8').value = 'Uttar Pradesh, India' + (profile.cin ? ` (CIN: ${profile.cin})` : '');
-    sh.getCell('B9').value = profile.gstin;
-    sh.getCell('B10').value = profile.contactPerson;
-    sh.getCell('E10').value = profile.phone;
-    sh.getCell('B11').value = profile.email;
-
-    // Buyer details
-    sh.getCell('F5').value = enquiry.customer;
-    sh.getCell('F6').value = '';
-    sh.getCell('F7').value = enquiry.city || '';
-    sh.getCell('F8').value = enquiry.state || '';
-    sh.getCell('G9').value = '';
-    sh.getCell('G10').value = enquiry.contactPerson || '';
-    sh.getCell('I10').value = enquiry.phone || '';
-    sh.getCell('G11').value = enquiry.email || '';
-
-    // Clear item table & totals
-    for (let r = 14; r <= 20; r++) {
-      sh.getCell('A' + r).value = '';
-      sh.getCell('G' + r).value = '';
-      sh.getCell('H' + r).value = '';
-      sh.getCell('I' + r).value = '';
-    }
-    for (let r = 22; r <= 26; r++) {
-      sh.getCell('I' + r).value = '';
-    }
-    sh.getCell('G28').value = '';
-
-    // Calculate items, prices, amounts, GST, and totals
-    const calc = await this.enrichItemsWithCalculations(enquiry.items);
-
-    calc.items.slice(0, 7).forEach((item, idx) => {
-      const row = 14 + idx;
-      sh.getCell('A' + row).value = `${idx + 1}. ${item.description}`;
-      sh.getCell('G' + row).value = item.qty;
-      sh.getCell('H' + row).value = item.unitPrice || 0;
-      sh.getCell('I' + row).value = item.amount || 0;
-    });
-
-    sh.getCell('I22').value = calc.totals.subTotal;
-    sh.getCell('I23').value = calc.totals.packingForwarding;
-    sh.getCell('I24').value = calc.totals.gstAmount;
-    sh.getCell('I25').value = calc.totals.roundOff;
-    sh.getCell('I26').value = calc.totals.totalAmount;
-    sh.getCell('G28').value = calc.totals.totalInWords;
-
-    await wb.xlsx.writeFile(xlsxPath);
-
-    // 2. Generate High-Fidelity PDF
+    // 1. Generate High-Fidelity HTML & PDF
     const logoDataUrl = this.getLogoBase64();
     const htmlContent = this.generateQuotationHtml({
       docNo,
@@ -444,56 +358,24 @@ export class DocumentService {
     try {
       await renderHtmlToPdf(htmlPath, pdfPath);
     } catch (pdfErr: any) {
-      console.warn('[DocumentService] PDF generation notice (serverless fallback to HTML/XLSX):', pdfErr.message);
+      console.warn('[DocumentService] PDF generation notice (serverless fallback to HTML):', pdfErr.message);
     }
 
-    // 3. Upload to Cloudflare R2 if configured (or fallback to dynamic view/download link)
+    // 2. Upload PDF to Cloudflare R2 if configured (or fallback to dynamic view endpoint)
     const dynamicViewUrl = `/api/documents/view?type=quotation&id=${encodeURIComponent(docNo)}`;
-    const dynamicExcelUrl = `/api/documents/excel?type=quotation&id=${encodeURIComponent(docNo)}`;
-    let sheetUrl = dynamicExcelUrl;
     let pdfUrl = dynamicViewUrl;
     let fileId = '';
 
-    if (R2Service.isConfigured()) {
-      if (fs.existsSync(pdfPath)) {
-        const r2PdfKey = `quotations/${safeDocName}/${pdfFileName}`;
-        const r2PdfUrl = await R2Service.uploadFile(pdfPath, r2PdfKey, 'application/pdf');
-        if (r2PdfUrl) {
-          pdfUrl = r2PdfUrl;
-          fileId = r2PdfKey;
-        }
-      }
-      const r2XlsxKey = `quotations/${safeDocName}/${xlsxFileName}`;
-      const r2XlsxUrl = await R2Service.uploadFile(xlsxPath, r2XlsxKey, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
-      if (r2XlsxUrl) {
-        sheetUrl = r2XlsxUrl;
-      }
-    } else {
-      const drive = this.initDrive();
-      if (drive) {
-        try {
-          const uploadedPdf = await drive.files.create({
-            requestBody: {
-              name: pdfFileName,
-              parents: [config.googleDriveOutputFolderId],
-            },
-            media: {
-              mimeType: 'application/pdf',
-              body: fs.createReadStream(pdfPath),
-            },
-            fields: 'id, webViewLink',
-          });
-          if (uploadedPdf.data.id) {
-            fileId = uploadedPdf.data.id;
-            pdfUrl = uploadedPdf.data.webViewLink || pdfUrl;
-          }
-        } catch (err) {
-          console.warn('Could not upload to Google Drive:', err);
-        }
+    if (R2Service.isConfigured() && fs.existsSync(pdfPath)) {
+      const r2PdfKey = `${company.toLowerCase()}/quotations/${safeDocName}/${pdfFileName}`;
+      const r2PdfUrl = await R2Service.uploadFile(pdfPath, r2PdfKey, 'application/pdf');
+      if (r2PdfUrl) {
+        pdfUrl = r2PdfUrl;
+        fileId = r2PdfKey;
       }
     }
 
-    // 4. Update QUOTATIONS worksheet and _DOC_LOG
+    // 3. Persist Quotation & Document Log in company Firestore DB
     const qtnRecord: Quotation = {
       id: docNo,
       date: todayDateStr,
@@ -509,60 +391,55 @@ export class DocumentService {
       remarks: enquiry.remarks,
       items: calc.items,
       sheetFileId: fileId,
-      sheetUrl,
+      sheetUrl: '',
       pdfUrl,
       company,
     };
 
-    await SheetsService.saveQuotationRecord(qtnRecord);
-    await SheetsService.appendDocLog({
+    await DatabaseService.saveQuotationRecord(qtnRecord);
+    await DatabaseService.appendDocLog({
       timestamp: new Date().toISOString(),
       type: 'QUOTATION',
       documentNo: docNo,
       sourceDocument: enquiryId,
       customer: enquiry.customer,
       sheetFileId: fileId,
-      sheetUrl,
+      sheetUrl: '',
       pdfUrl,
       company,
     });
 
     return {
       docNo,
-      xlsxPath,
       pdfPath,
-      sheetUrl,
       pdfUrl,
     };
   }
 
   // ==========================================
-  // PROFORMA INVOICE (PI) GENERATOR
+  // PROFORMA INVOICE (PI) GENERATOR (HTML & PDF ONLY)
   // ==========================================
   public static async generatePI(orderId: string): Promise<{
     docNo: string;
-    xlsxPath: string;
     pdfPath: string;
-    sheetUrl: string;
     pdfUrl: string;
   }> {
-    await SheetsService.init();
-    const orders = await SheetsService.getOrders();
+    await DatabaseService.init();
+    const orders = await DatabaseService.getOrders();
     const order = orders.find((o) => o.id.toLowerCase() === orderId.toLowerCase());
     if (!order) throw new Error(`Order ${orderId} not found.`);
 
     const company: CompanyEntity = order.company || resolveCompanyEntity(order.id);
-    const profile = getCompanyProfile(company);
 
-    // Check if PI already exists for this order in _DOC_LOG
-    const docLogs = await SheetsService.getDocLog();
+    // Check if PI already exists for this order in company docLogs
+    const docLogs = await DatabaseService.getDocLog(undefined, 'PI', company);
     const existingLog = docLogs.find(
       (l) => l.type === 'PI' && l.sourceDocument.toLowerCase() === orderId.toLowerCase()
     );
 
     let docNo = existingLog ? existingLog.documentNo : '';
     if (!docNo) {
-      const pis = await SheetsService.getPIs();
+      const pis = await DatabaseService.getPIs(undefined, company);
       let maxPI = 0;
       pis.forEach((p) => {
         if (company === 'AMBICA_PANELS') {
@@ -587,96 +464,18 @@ export class DocumentService {
 
     const safeDocName = docNo.replace(/[\/\\:]/g, '_');
     const safeCustName = order.customer.replace(/[\/\\:?*"<>|]/g, '-').trim();
-    const docDir = path.join(outputBaseDir, 'PI', safeDocName);
+    const docDir = path.join(outputBaseDir, company, 'PI', safeDocName);
     fs.mkdirSync(docDir, { recursive: true });
 
-    const xlsxFileName = `PI - ${safeDocName} - ${safeCustName}.xlsx`;
     const pdfFileName = `PI - ${safeDocName} - ${safeCustName}.pdf`;
     const htmlFileName = `PI - ${safeDocName} - ${safeCustName}.html`;
 
-    const xlsxPath = path.join(docDir, xlsxFileName);
     const pdfPath = path.join(docDir, pdfFileName);
     const htmlPath = path.join(docDir, htmlFileName);
-
-    // 1. Populate XLSX with ExcelJS
-    const wb = new ExcelJS.Workbook();
-    await wb.xlsx.readFile(config.piTemplatePath);
-    const sh = wb.getWorksheet('Sheet1') || wb.worksheets[0];
-
     const todayDateStr = new Date().toLocaleDateString('en-GB');
+    const calc = await this.enrichItemsWithCalculations(order.items, company);
 
-    sh.getCell('I2').value = docNo;
-    sh.getCell('I3').value = todayDateStr;
-    sh.getCell('I4').value = order.reference || 'Verbal';
-    sh.getCell('I5').value = order.date || todayDateStr;
-
-    // Seller details (from dynamic profile)
-    sh.getCell('A7').value = profile.fullName;
-    sh.getCell('A8').value = '5th Floor, Sovereign Corporate Tower, Plot No.: A-143';
-    sh.getCell('A9').value = 'Sector - 136, Noida - 201304';
-    sh.getCell('A10').value = 'Uttar Pradesh, India' + (profile.cin ? ` (CIN: ${profile.cin})` : '');
-    sh.getCell('B11').value = profile.gstin;
-    sh.getCell('B12').value = profile.contactPerson;
-    sh.getCell('E12').value = profile.phone;
-    sh.getCell('B13').value = profile.email;
-
-    // Buyer details
-    sh.getCell('F7').value = order.customer;
-    sh.getCell('F8').value = '';
-    sh.getCell('F9').value = order.city || '';
-    sh.getCell('F10').value = order.state || '';
-    sh.getCell('G11').value = '';
-    sh.getCell('G12').value = order.contactPerson || '';
-    sh.getCell('I12').value = order.phone || '';
-    sh.getCell('G13').value = order.email || '';
-
-    // Clear item table & totals
-    for (let r = 16; r <= 25; r++) {
-      sh.getCell('A' + r).value = '';
-      sh.getCell('F' + r).value = '';
-      sh.getCell('G' + r).value = '';
-      sh.getCell('H' + r).value = '';
-      sh.getCell('I' + r).value = '';
-    }
-    for (let r = 26; r <= 30; r++) {
-      sh.getCell('I' + r).value = '';
-    }
-    sh.getCell('G32').value = '';
-
-    // Standard PI terms & Bank details
-    sh.getCell('A27').value = '1. 100% Advance along with Purchase Order';
-    sh.getCell('A28').value = '2. Delivery: Ready Stock';
-    sh.getCell('A29').value = '3. Guarantee / Warranty: Any manufacturing defects.';
-    sh.getCell('A30').value = '4. Freight: To Pay Basis';
-
-    sh.getCell('B33').value = 'HDFC Bank Ltd';
-    sh.getCell('B34').value = '50200066235641';
-    sh.getCell('B35').value = 'HDFC0004456';
-    sh.getCell('B36').value = 'Bahubali Enclave, Delhi';
-
-    // Calculate items, prices, amounts, GST, and totals
-    const calc = await this.enrichItemsWithCalculations(order.items);
-
-    const itemRows = [16, 18, 20, 22, 24];
-    calc.items.slice(0, itemRows.length).forEach((item, idx) => {
-      const r = itemRows[idx];
-      sh.getCell('A' + r).value = `${idx + 1}. ${item.description}`;
-      sh.getCell('F' + r).value = DocumentService.resolveHsn(item.hsn, item.description);
-      sh.getCell('G' + r).value = item.qty;
-      sh.getCell('H' + r).value = item.unitPrice || 0;
-      sh.getCell('I' + r).value = item.amount || 0;
-    });
-
-    sh.getCell('I26').value = calc.totals.subTotal;
-    sh.getCell('I27').value = calc.totals.packingForwarding;
-    sh.getCell('I28').value = calc.totals.gstAmount;
-    sh.getCell('I29').value = calc.totals.roundOff;
-    sh.getCell('I30').value = calc.totals.totalAmount;
-    sh.getCell('G32').value = calc.totals.totalInWords;
-
-    await wb.xlsx.writeFile(xlsxPath);
-
-    // 2. Generate High-Fidelity PDF
+    // 1. Generate High-Fidelity HTML & PDF
     const logoDataUrl = this.getLogoBase64();
     const htmlContent = this.generatePIHtml({
       docNo,
@@ -699,56 +498,24 @@ export class DocumentService {
     try {
       await renderHtmlToPdf(htmlPath, pdfPath);
     } catch (pdfErr: any) {
-      console.warn('[DocumentService] PDF generation notice (serverless fallback to HTML/XLSX):', pdfErr.message);
+      console.warn('[DocumentService] PDF generation notice (serverless fallback to HTML):', pdfErr.message);
     }
 
-    // 3. Upload to Cloudflare R2 if configured (or fallback to dynamic view/download link)
+    // 2. Upload PDF to Cloudflare R2 if configured (or fallback to dynamic view endpoint)
     const dynamicViewUrl = `/api/documents/view?type=pi&id=${encodeURIComponent(docNo)}`;
-    const dynamicExcelUrl = `/api/documents/excel?type=pi&id=${encodeURIComponent(docNo)}`;
-    let sheetUrl = dynamicExcelUrl;
     let pdfUrl = dynamicViewUrl;
     let fileId = '';
 
-    if (R2Service.isConfigured()) {
-      if (fs.existsSync(pdfPath)) {
-        const r2PdfKey = `pi/${safeDocName}/${pdfFileName}`;
-        const r2PdfUrl = await R2Service.uploadFile(pdfPath, r2PdfKey, 'application/pdf');
-        if (r2PdfUrl) {
-          pdfUrl = r2PdfUrl;
-          fileId = r2PdfKey;
-        }
-      }
-      const r2XlsxKey = `pi/${safeDocName}/${xlsxFileName}`;
-      const r2XlsxUrl = await R2Service.uploadFile(xlsxPath, r2XlsxKey, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
-      if (r2XlsxUrl) {
-        sheetUrl = r2XlsxUrl;
-      }
-    } else {
-      const drive = this.initDrive();
-      if (drive) {
-        try {
-          const uploadedPdf = await drive.files.create({
-            requestBody: {
-              name: pdfFileName,
-              parents: [config.googleDriveOutputFolderId],
-            },
-            media: {
-              mimeType: 'application/pdf',
-              body: fs.createReadStream(pdfPath),
-            },
-            fields: 'id, webViewLink',
-          });
-          if (uploadedPdf.data.id) {
-            fileId = uploadedPdf.data.id;
-            pdfUrl = uploadedPdf.data.webViewLink || pdfUrl;
-          }
-        } catch (err) {
-          console.warn('Could not upload to Google Drive:', err);
-        }
+    if (R2Service.isConfigured() && fs.existsSync(pdfPath)) {
+      const r2PdfKey = `${company.toLowerCase()}/pi/${safeDocName}/${pdfFileName}`;
+      const r2PdfUrl = await R2Service.uploadFile(pdfPath, r2PdfKey, 'application/pdf');
+      if (r2PdfUrl) {
+        pdfUrl = r2PdfUrl;
+        fileId = r2PdfKey;
       }
     }
 
-    // 4. Update PI worksheet and _DOC_LOG
+    // 3. Persist PI & Document Log in company Firestore DB
     const piRecord: ProformaInvoice = {
       id: docNo,
       date: todayDateStr,
@@ -766,179 +533,42 @@ export class DocumentService {
       remarks: order.remarks,
       items: calc.items,
       sheetFileId: fileId,
-      sheetUrl,
+      sheetUrl: '',
       pdfUrl,
       company,
     };
 
-    await SheetsService.savePIRecord(piRecord);
-    await SheetsService.appendDocLog({
+    await DatabaseService.savePIRecord(piRecord);
+    await DatabaseService.appendDocLog({
       timestamp: new Date().toISOString(),
       type: 'PI',
       documentNo: docNo,
       sourceDocument: orderId,
       customer: order.customer,
       sheetFileId: fileId,
-      sheetUrl,
+      sheetUrl: '',
       pdfUrl,
       company,
     });
 
     return {
       docNo,
-      xlsxPath,
       pdfPath,
-      sheetUrl,
       pdfUrl,
     };
   }
 
   // ==========================================
-  // IN-MEMORY DYNAMIC EXCEL & HTML STREAMERS
+  // DYNAMIC HTML VIEWERS
   // ==========================================
-  public static async generateQuotationExcelBuffer(docNo: string): Promise<Buffer | null> {
-    await SheetsService.init();
-    const quotations = await SheetsService.getQuotations();
-    const qtn = quotations.find((q) => q.id.toLowerCase() === docNo.toLowerCase());
-    if (!qtn) return null;
-
-    const company: CompanyEntity = qtn.company || resolveCompanyEntity(qtn.id);
-    const profile = getCompanyProfile(company);
-
-    const wb = new ExcelJS.Workbook();
-    await wb.xlsx.readFile(config.quotationTemplatePath);
-    const sh = wb.getWorksheet('Quotation') || wb.worksheets[0];
-
-    sh.getCell('I2').value = qtn.id;
-    sh.getCell('I3').value = qtn.date;
-
-    // Seller (dynamic profile)
-    sh.getCell('A5').value = profile.fullName;
-    sh.getCell('A6').value = '5th Floor, Sovereign Corporate Tower, Plot No.: A-143';
-    sh.getCell('A7').value = 'Sector - 136, Noida - 201304';
-    sh.getCell('A8').value = 'Uttar Pradesh, India' + (profile.cin ? ` (CIN: ${profile.cin})` : '');
-    sh.getCell('B9').value = profile.gstin;
-    sh.getCell('B10').value = profile.contactPerson;
-    sh.getCell('E10').value = profile.phone;
-    sh.getCell('B11').value = profile.email;
-
-    // Buyer
-    sh.getCell('F5').value = qtn.customer;
-    sh.getCell('F7').value = qtn.city || '';
-    sh.getCell('F8').value = qtn.state || '';
-    sh.getCell('G10').value = qtn.contactPerson || '';
-    sh.getCell('I10').value = qtn.phone || '';
-    sh.getCell('G11').value = qtn.email || '';
-
-    // Clear items table & populate description, qty, price, amount
-    for (let r = 14; r <= 20; r++) {
-      sh.getCell('A' + r).value = '';
-      sh.getCell('G' + r).value = '';
-      sh.getCell('H' + r).value = '';
-      sh.getCell('I' + r).value = '';
-    }
-    for (let r = 22; r <= 26; r++) sh.getCell('I' + r).value = '';
-    sh.getCell('G28').value = '';
-
-    const calc = await this.enrichItemsWithCalculations(qtn.items || []);
-
-    calc.items.slice(0, 7).forEach((item, idx) => {
-      const row = 14 + idx;
-      sh.getCell('A' + row).value = `${idx + 1}. ${item.description}`;
-      sh.getCell('G' + row).value = item.qty;
-      sh.getCell('H' + row).value = item.unitPrice || 0;
-      sh.getCell('I' + row).value = item.amount || 0;
-    });
-
-    sh.getCell('I22').value = calc.totals.subTotal;
-    sh.getCell('I23').value = calc.totals.packingForwarding;
-    sh.getCell('I24').value = calc.totals.gstAmount;
-    sh.getCell('I25').value = calc.totals.roundOff;
-    sh.getCell('I26').value = calc.totals.totalAmount;
-    sh.getCell('G28').value = calc.totals.totalInWords;
-
-    const uint8Array = await wb.xlsx.writeBuffer();
-    return Buffer.from(uint8Array);
-  }
-
-  public static async generatePIExcelBuffer(docNo: string): Promise<Buffer | null> {
-    await SheetsService.init();
-    const pis = await SheetsService.getPIs();
-    const pi = pis.find((p) => p.id.toLowerCase() === docNo.toLowerCase());
-    if (!pi) return null;
-
-    const company: CompanyEntity = pi.company || resolveCompanyEntity(pi.id);
-    const profile = getCompanyProfile(company);
-
-    const wb = new ExcelJS.Workbook();
-    await wb.xlsx.readFile(config.piTemplatePath);
-    const sh = wb.getWorksheet('PI') || wb.getWorksheet('Sheet1') || wb.worksheets[0];
-
-    sh.getCell('I2').value = pi.id;
-    sh.getCell('I3').value = pi.date;
-
-    // Seller (dynamic profile)
-    sh.getCell('A7').value = profile.fullName;
-    sh.getCell('A8').value = '5th Floor, Sovereign Corporate Tower, Plot No.: A-143';
-    sh.getCell('A9').value = 'Sector - 136, Noida - 201304';
-    sh.getCell('A10').value = 'Uttar Pradesh, India' + (profile.cin ? ` (CIN: ${profile.cin})` : '');
-    sh.getCell('B11').value = profile.gstin;
-    sh.getCell('B12').value = profile.contactPerson;
-    sh.getCell('E12').value = profile.phone;
-    sh.getCell('B13').value = profile.email;
-
-    // Buyer
-    sh.getCell('F7').value = pi.customer;
-    sh.getCell('F9').value = pi.city || '';
-    sh.getCell('F10').value = pi.state || '';
-    sh.getCell('G12').value = pi.contactPerson || '';
-    sh.getCell('I12').value = pi.phone || '';
-    sh.getCell('G13').value = pi.email || '';
-
-    // Clear items & populate
-    for (let r = 16; r <= 25; r++) {
-      sh.getCell('A' + r).value = '';
-      sh.getCell('F' + r).value = '';
-      sh.getCell('G' + r).value = '';
-      sh.getCell('H' + r).value = '';
-      sh.getCell('I' + r).value = '';
-    }
-    for (let r = 26; r <= 30; r++) {
-      sh.getCell('I' + r).value = '';
-    }
-    sh.getCell('G32').value = '';
-
-    const calc = await this.enrichItemsWithCalculations(pi.items || []);
-    const itemRows = [16, 18, 20, 22, 24];
-
-    calc.items.slice(0, itemRows.length).forEach((item, idx) => {
-      const row = itemRows[idx];
-      sh.getCell('A' + row).value = `${idx + 1}. ${item.description}`;
-      sh.getCell('F' + row).value = DocumentService.resolveHsn(item.hsn, item.description);
-      sh.getCell('G' + row).value = item.qty;
-      sh.getCell('H' + row).value = item.unitPrice || 0;
-      sh.getCell('I' + row).value = item.amount || 0;
-    });
-
-    sh.getCell('I26').value = calc.totals.subTotal;
-    sh.getCell('I27').value = calc.totals.packingForwarding;
-    sh.getCell('I28').value = calc.totals.gstAmount;
-    sh.getCell('I29').value = calc.totals.roundOff;
-    sh.getCell('I30').value = calc.totals.totalAmount;
-    sh.getCell('G32').value = calc.totals.totalInWords;
-
-    const uint8Array = await wb.xlsx.writeBuffer();
-    return Buffer.from(uint8Array);
-  }
-
   public static async getQuotationHtmlById(docNo: string): Promise<string | null> {
-    await SheetsService.init();
-    const quotations = await SheetsService.getQuotations();
+    await DatabaseService.init();
+    const company: CompanyEntity = resolveCompanyEntity(docNo);
+    const quotations = await DatabaseService.getQuotations(undefined, company);
     const qtn = quotations.find((q) => q.id.toLowerCase() === docNo.toLowerCase());
     if (!qtn) return null;
 
-    const company: CompanyEntity = qtn.company || resolveCompanyEntity(qtn.id);
-    const calc = await this.enrichItemsWithCalculations(qtn.items || []);
+    const calc = await this.enrichItemsWithCalculations(qtn.items || [], company);
     const logoDataUrl = this.getLogoBase64();
     return this.generateQuotationHtml({
       docNo: qtn.id,
@@ -959,13 +589,13 @@ export class DocumentService {
   }
 
   public static async getPIHtmlById(docNo: string): Promise<string | null> {
-    await SheetsService.init();
-    const pis = await SheetsService.getPIs();
+    await DatabaseService.init();
+    const company: CompanyEntity = resolveCompanyEntity(docNo);
+    const pis = await DatabaseService.getPIs(undefined, company);
     const pi = pis.find((p) => p.id.toLowerCase() === docNo.toLowerCase());
     if (!pi) return null;
 
-    const company: CompanyEntity = pi.company || resolveCompanyEntity(pi.id);
-    const calc = await this.enrichItemsWithCalculations(pi.items || []);
+    const calc = await this.enrichItemsWithCalculations(pi.items || [], company);
     const logoDataUrl = this.getLogoBase64();
     return this.generatePIHtml({
       docNo: pi.id,
@@ -1076,14 +706,11 @@ export class DocumentService {
   </style>
 </head>
 <body>
-  <!-- Print / Download Floating Action Bar -->
+  <!-- Print / Save PDF Floating Action Bar -->
   <div class="no-print" style="position:fixed;top:16px;right:24px;display:flex;gap:10px;z-index:99999;box-shadow:0 4px 14px rgba(0,0,0,0.15);border-radius:8px;padding:8px 12px;background:rgba(255,255,255,0.96);border:1px solid ${primaryBorder};">
     <button onclick="window.print()" style="background:${primaryColor};color:#ffffff;border:none;padding:8px 16px;border-radius:6px;font-size:12px;font-weight:700;cursor:pointer;display:flex;align-items:center;gap:6px;">
       🖨️ Print / Save as PDF
     </button>
-    <a href="/api/documents/excel?type=quotation&id=${encodeURIComponent(data.docNo)}" style="background:#0f766e;color:#ffffff;text-decoration:none;padding:8px 16px;border-radius:6px;font-size:12px;font-weight:700;display:flex;align-items:center;gap:6px;">
-      📥 Download Excel
-    </a>
   </div>
   <div style="display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 10px;">
     <div>
@@ -1301,14 +928,11 @@ export class DocumentService {
   </style>
 </head>
 <body>
-  <!-- Print / Download Floating Action Bar -->
+  <!-- Print / Save PDF Floating Action Bar -->
   <div class="no-print" style="position:fixed;top:16px;right:24px;display:flex;gap:10px;z-index:99999;box-shadow:0 4px 14px rgba(0,0,0,0.15);border-radius:8px;padding:8px 12px;background:rgba(255,255,255,0.96);border:1px solid ${primaryBorder};">
     <button onclick="window.print()" style="background:${primaryColor};color:#ffffff;border:none;padding:8px 16px;border-radius:6px;font-size:12px;font-weight:700;cursor:pointer;display:flex;align-items:center;gap:6px;">
       🖨️ Print / Save as PDF
     </button>
-    <a href="/api/documents/excel?type=pi&id=${encodeURIComponent(data.docNo)}" style="background:#0f766e;color:#ffffff;text-decoration:none;padding:8px 16px;border-radius:6px;font-size:12px;font-weight:700;display:flex;align-items:center;gap:6px;">
-      📥 Download Excel
-    </a>
   </div>
   <div style="display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 10px;">
     <div>

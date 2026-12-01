@@ -1,5 +1,5 @@
 import { Router, Response } from 'express';
-import { SheetsService } from '../services/sheets.service';
+import { DatabaseService } from '../services/database.service';
 import { AuditService } from '../services/audit.service';
 import { authMiddleware, requireRole, AuthenticatedRequest } from '../middleware/auth.middleware';
 
@@ -10,7 +10,7 @@ enquiryRouter.get('/', authMiddleware, async (req: AuthenticatedRequest, res: Re
     const search = req.query.search as string | undefined;
     const status = req.query.status as string | undefined;
     const company = req.query.company as any;
-    const enquiries = await SheetsService.getEnquiries(search, status, company);
+    const enquiries = await DatabaseService.getEnquiries(search, status, company);
     res.json({ enquiries });
   } catch (err: any) {
     res.status(500).json({ error: err.message || 'Failed to fetch enquiries.' });
@@ -19,7 +19,7 @@ enquiryRouter.get('/', authMiddleware, async (req: AuthenticatedRequest, res: Re
 
 enquiryRouter.get('/:id', authMiddleware, async (req: AuthenticatedRequest, res: Response) => {
   try {
-    const enquiry = await SheetsService.getEnquiryById(req.params.id);
+    const enquiry = await DatabaseService.getEnquiryById(req.params.id);
     if (!enquiry) {
       return res.status(404).json({ error: 'Enquiry not found.' });
     }
@@ -42,7 +42,7 @@ enquiryRouter.post('/', authMiddleware, requireRole(['ADMIN', 'SALES']), async (
     const ip = AuditService.getClientIp(req);
     const userAgent = req.headers['user-agent'] || 'Unknown Device';
 
-    const enquiry = await SheetsService.saveEnquiry({
+    const enquiry = await DatabaseService.saveEnquiry({
       customer,
       contactPerson,
       assignedPerson: assignedPerson || req.user?.name,
@@ -67,6 +67,7 @@ enquiryRouter.post('/', authMiddleware, requireRole(['ADMIN', 'SALES']), async (
       entityId: enquiry.id,
       details: `Created Enquiry for ${enquiry.customer} with ${enquiry.items.length} item(s)`,
       userAgent,
+      company: enquiry.company,
     }).catch(() => {});
 
     res.status(201).json({ enquiry, message: `Enquiry ${enquiry.id} created successfully.` });
@@ -80,7 +81,7 @@ enquiryRouter.put('/:id', authMiddleware, requireRole(['ADMIN', 'SALES']), async
     const ip = AuditService.getClientIp(req);
     const userAgent = req.headers['user-agent'] || 'Unknown Device';
 
-    const enquiry = await SheetsService.updateEnquiry(
+    const enquiry = await DatabaseService.updateEnquiry(
       req.params.id,
       req.body,
       req.user!,
@@ -96,7 +97,7 @@ enquiryRouter.put('/:id', authMiddleware, requireRole(['ADMIN', 'SALES']), async
 
 enquiryRouter.get('/:id/history', authMiddleware, async (req: AuthenticatedRequest, res: Response) => {
   try {
-    const enquiry = await SheetsService.getEnquiryById(req.params.id);
+    const enquiry = await DatabaseService.getEnquiryById(req.params.id);
     if (!enquiry) {
       return res.status(404).json({ error: 'Enquiry not found.' });
     }

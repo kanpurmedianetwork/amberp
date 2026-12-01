@@ -249,7 +249,7 @@ export default function DashboardPage() {
             <ArrowRight className="w-4 h-4 text-slate-400 hidden md:block" />
             <div className="w-full md:w-auto flex-1 p-3 bg-slate-50 border border-slate-200 rounded text-center">
               <div className="font-bold text-slate-900">2. Generate Quotation</div>
-              <div className="text-[11px] text-slate-500 mt-0.5">XLSX & PDF Created</div>
+              <div className="text-[11px] text-slate-500 mt-0.5">PDF & HTML Created</div>
             </div>
             <ArrowRight className="w-4 h-4 text-slate-400 hidden md:block" />
             <div className="w-full md:w-auto flex-1 p-3 bg-slate-50 border border-slate-200 rounded text-center">
@@ -264,7 +264,7 @@ export default function DashboardPage() {
             <ArrowRight className="w-4 h-4 text-slate-400 hidden md:block" />
             <div className="w-full md:w-auto flex-1 p-3 bg-slate-50 border border-slate-200 rounded text-center">
               <div className="font-bold text-slate-900">5. Document Log</div>
-              <div className="text-[11px] text-slate-500 mt-0.5">_DOC_LOG Archive</div>
+              <div className="text-[11px] text-slate-500 mt-0.5">Cloud Firestore Archive</div>
             </div>
           </div>
         </div>
@@ -274,7 +274,7 @@ export default function DashboardPage() {
           <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between">
             <div>
               <h2 className="text-sm font-bold text-slate-900">Recent Generated Documents</h2>
-              <p className="text-xs text-slate-500">Live records from _DOC_LOG</p>
+              <p className="text-xs text-slate-500">Live records from company Cloud Firestore</p>
             </div>
             <Link
               href="/documents"
@@ -323,28 +323,15 @@ export default function DashboardPage() {
                       <td className="px-4 py-3 font-mono text-slate-600">{doc.sourceDocument}</td>
                       <td className="px-4 py-3 font-medium text-slate-800">{doc.customer}</td>
                       <td className="px-4 py-3 text-right space-x-2">
-                        {doc.sheetUrl && (
-                          <a
-                            href={doc.sheetUrl}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="inline-flex items-center gap-1 px-2.5 py-1 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded text-[11px] font-medium transition-colors"
-                          >
-                            <Download className="w-3 h-3 text-emerald-600" />
-                            <span>XLSX</span>
-                          </a>
-                        )}
-                        {doc.pdfUrl && (
-                          <a
-                            href={doc.pdfUrl}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="inline-flex items-center gap-1 px-2.5 py-1 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded text-[11px] font-medium transition-colors"
-                          >
-                            <Download className="w-3 h-3 text-red-600" />
-                            <span>PDF</span>
-                          </a>
-                        )}
+                        <a
+                          href={doc.pdfUrl || `/api/documents/view?type=${doc.type.toLowerCase()}&id=${encodeURIComponent(doc.documentNo)}`}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1 px-2.5 py-1 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded text-[11px] font-medium transition-colors"
+                        >
+                          <Download className="w-3 h-3 text-red-600" />
+                          <span>PDF</span>
+                        </a>
                       </td>
                     </tr>
                   ))

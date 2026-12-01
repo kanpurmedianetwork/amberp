@@ -7,7 +7,8 @@
     "build": "tsc",
     "start": "node dist/index.js",
     "dev": "ts-node src/index.ts",
-    "test:google": "ts-node src/scripts/test-google-sync.ts"
+    "migrate:panels": "ts-node src/scripts/migrate-panels-firebase.ts",
+    "test:db": "ts-node src/tests/acceptance.test.ts"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1178.0",

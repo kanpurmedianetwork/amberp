@@ -2,40 +2,45 @@
 
 import React, { useState, useEffect } from 'react';
 import {
-  Settings,
   Database,
-  Folder,
-  FileSpreadsheet,
   Users,
   Shield,
-  Server,
   CheckCircle2,
   AlertCircle,
-  Key,
   Cloud,
   RefreshCw,
-  ExternalLink,
+  FileText,
+  Lock,
 } from 'lucide-react';
 import { Header } from '../../components/layout/Header';
-import { PRECONFIGURED_EMPLOYEES, useAuth } from '../../lib/auth-context';
+import { PRECONFIGURED_EMPLOYEES } from '../../lib/auth-context';
 
-const API_BASE = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000/api';
+const API_BASE = process.env.NEXT_PUBLIC_API_URL || '/api';
 
-interface GoogleStatus {
-  serviceAccountConfigured: boolean;
-  serviceAccountEmail: string | null;
-  driveAccessible: boolean;
-  sheetId: string | null;
-  sheetAccessible: boolean;
-  sheetTitle: string | null;
-  outputFolderId: string;
-  quoteTemplateId: string;
-  piTemplateId: string;
+interface CompanyDbStatus {
+  company: 'AMBICA_ENGINEERS' | 'AMBICA_PANELS';
+  configured: boolean;
+  connected: boolean;
+  projectId: string | null;
+  mode: 'admin' | 'client' | 'unconfigured';
+  error?: string;
+}
+
+interface SystemStatus {
+  storageMode: string;
+  googleSheetsEnabled: boolean;
+  excelExportsEnabled: boolean;
+  documentFormat: string;
+  databases: {
+    AMBICA_ENGINEERS: CompanyDbStatus;
+    AMBICA_PANELS: CompanyDbStatus;
+  };
+  r2Configured: boolean;
+  r2BucketName: string | null;
 }
 
 export default function SettingsPage() {
-  const { user } = useAuth();
-  const [status, setStatus] = useState<GoogleStatus | null>(null);
+  const [status, setStatus] = useState<SystemStatus | null>(null);
   const [loading, setLoading] = useState(true);
 
   const fetchStatus = async () => {
@@ -47,7 +52,7 @@ export default function SettingsPage() {
         setStatus(data);
       }
     } catch (e) {
-      console.warn('Failed to load Google status:', e);
+      console.warn('Failed to load system status:', e);
     } finally {
       setLoading(false);
     }
@@ -57,20 +62,25 @@ export default function SettingsPage() {
     fetchStatus();
   }, []);
 
+  const aeDb = status?.databases?.AMBICA_ENGINEERS;
+  const apDb = status?.databases?.AMBICA_PANELS;
+
   return (
     <div>
       <Header
-        title="System Configuration & Access Control"
-        subtitle="Google Workspace integrations, Drive storage IDs, and employee role directory"
+        title="System Configuration & Dual-Database Status"
+        subtitle="Dedicated per-company Cloud Firestore databases, PDF document engine, and employee access directory"
       />
 
       <main className="p-6 space-y-6 max-w-5xl">
-        {/* Live Google Cloud Service Account Integration Card */}
+        {/* Dual Separate Company Databases Card */}
         <div className="bg-white rounded-lg border border-slate-200 shadow-sm p-6 space-y-4">
           <div className="flex items-center justify-between border-b border-slate-100 pb-3">
             <div className="flex items-center gap-2">
-              <Key className="w-5 h-5 text-indigo-600" />
-              <h2 className="text-sm font-bold text-slate-900">Google Cloud Service Account Connection</h2>
+              <Database className="w-5 h-5 text-indigo-600" />
+              <h2 className="text-sm font-bold text-slate-900">
+                Strict Per-Company Database Isolation (Zero Google Sheets)
+              </h2>
             </div>
             <button
               onClick={fetchStatus}
@@ -83,126 +93,120 @@ export default function SettingsPage() {
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
-            {/* Service Account Status */}
-            <div className="p-4 bg-slate-50 border border-slate-200 rounded-lg space-y-2">
+            {/* Ambica Engineers DB */}
+            <div className="p-4 bg-orange-50/40 border border-orange-200 rounded-lg space-y-2">
               <div className="flex items-center justify-between">
-                <span className="font-semibold text-slate-700">Service Account Status</span>
-                {status?.serviceAccountConfigured ? (
+                <span className="font-bold text-slate-900">1. Ambica Engineers & Lubricants</span>
+                {aeDb?.connected ? (
+                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-200">
+                    <CheckCircle2 className="w-3.5 h-3.5" /> Connected
+                  </span>
+                ) : (
+                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-bold bg-red-100 text-red-800 border border-red-200">
+                    <AlertCircle className="w-3.5 h-3.5" /> Disconnected
+                  </span>
+                )}
+              </div>
+              <div className="text-[11px] text-slate-600 space-y-1">
+                <div>
+                  Firebase Project: <span className="font-mono font-bold text-slate-900">{aeDb?.projectId || 'erp0120'}</span>
+                </div>
+                <div>
+                  Auth Mode: <span className="font-mono uppercase text-slate-700">{aeDb?.mode || 'checking...'}</span>
+                </div>
+                <div className="text-emerald-700 font-medium flex items-center gap-1 pt-1">
+                  <Lock className="w-3 h-3" /> Stores only Ambica Engineers records
+                </div>
+              </div>
+            </div>
+
+            {/* Ambica Panels DB */}
+            <div className="p-4 bg-indigo-50/40 border border-indigo-200 rounded-lg space-y-2">
+              <div className="flex items-center justify-between">
+                <span className="font-bold text-slate-900">2. Ambica Panels (India) Pvt. Ltd.</span>
+                {apDb?.connected ? (
                   <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-200">
                     <CheckCircle2 className="w-3.5 h-3.5" /> Connected
                   </span>
                 ) : (
                   <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-bold bg-amber-100 text-amber-800 border border-amber-200">
-                    <AlertCircle className="w-3.5 h-3.5" /> Pending Credentials
+                    <AlertCircle className="w-3.5 h-3.5" /> Setup Required
                   </span>
                 )}
               </div>
-              <div className="text-slate-600 text-[11px]">
-                {status?.serviceAccountEmail ? (
-                  <div>
-                    <span className="text-slate-500">Service Account: </span>
-                    <span className="font-mono font-medium text-slate-900 break-all">{status.serviceAccountEmail}</span>
-                  </div>
-                ) : (
-                  <span className="text-slate-500 italic">No service account email configured in backend/.env yet.</span>
-                )}
-              </div>
-            </div>
-
-            {/* Google Drive Status */}
-            <div className="p-4 bg-slate-50 border border-slate-200 rounded-lg space-y-2">
-              <div className="flex items-center justify-between">
-                <span className="font-semibold text-slate-700">Google Drive Real-time Sync</span>
-                {status?.driveAccessible ? (
-                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-200">
-                    <CheckCircle2 className="w-3.5 h-3.5" /> Drive Active
+              <div className="text-[11px] text-slate-600 space-y-1">
+                <div>
+                  Firebase Project:{' '}
+                  <span className="font-mono font-bold text-slate-900">
+                    {apDb?.projectId || 'Not configured yet'}
                   </span>
-                ) : (
-                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-bold bg-slate-100 text-slate-700 border border-slate-200">
-                    Local Storage Active
-                  </span>
-                )}
-              </div>
-              <div className="text-[11px] text-slate-600">
-                Documents are archived locally in <span className="font-mono text-slate-800">backend/output/</span> and synchronized to Google Drive when credentials are active.
+                </div>
+                <div>
+                  Auth Mode: <span className="font-mono uppercase text-slate-700">{apDb?.mode || 'unconfigured'}</span>
+                </div>
+                <div className="text-indigo-700 font-medium flex items-center gap-1 pt-1">
+                  <Shield className="w-3 h-3" /> Completely isolated from Ambica Engineers DB
+                </div>
               </div>
             </div>
           </div>
 
-          {/* Quick Setup Instructions */}
-          {!status?.serviceAccountConfigured && (
-            <div className="mt-4 p-4 bg-amber-50/70 border border-amber-200/80 rounded-lg text-xs space-y-2">
+          {apDb && !apDb.configured && (
+            <div className="p-4 bg-amber-50/80 border border-amber-200 rounded-lg text-xs space-y-2">
               <div className="font-bold text-amber-900 flex items-center gap-1.5">
-                <Key className="w-4 h-4 text-amber-700" />
-                <span>How to connect your Live Google Service Account:</span>
+                <AlertCircle className="w-4 h-4 text-amber-700" />
+                <span>Connect Your Second Firebase Project for Ambica Panels</span>
               </div>
               <p className="text-amber-800 text-[11px] leading-relaxed">
-                Choose either of the two methods below to activate real-time synchronization with Google Drive and Google Sheets:
+                To enforce strict separation, Ambica Panels never reads from or writes to <code className="font-mono">erp0120</code>.
+                Create a second Firebase project in Firebase Console, add these keys to{' '}
+                <code className="font-mono bg-white px-1 py-0.5 rounded border border-amber-200">backend/.env</code>, and run{' '}
+                <code className="font-mono bg-white px-1 py-0.5 rounded border border-amber-200">npm run migrate:panels</code>:
               </p>
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-3 pt-1">
-                <div className="p-3 bg-white rounded border border-amber-200">
-                  <div className="font-bold text-slate-800 mb-1">Option 1: Drop JSON Key File</div>
-                  <p className="text-slate-600 text-[11px]">
-                    Place your downloaded Google Cloud JSON key directly into:
-                    <br />
-                    <code className="font-mono bg-slate-100 px-1 py-0.5 text-slate-900 rounded text-[10px]">
-                      backend/service-account.json
-                    </code>
-                    <br />
-                    The system will automatically detect and load it on next start.
-                  </p>
-                </div>
-                <div className="p-3 bg-white rounded border border-amber-200">
-                  <div className="font-bold text-slate-800 mb-1">Option 2: Configure backend/.env</div>
-                  <p className="text-slate-600 text-[11px]">
-                    Open <code className="font-mono bg-slate-100 px-1 py-0.5 text-slate-900 rounded text-[10px]">backend/.env</code> and set:
-                    <br />
-                    <code className="font-mono text-[10px] text-indigo-700">GOOGLE_SERVICE_ACCOUNT_EMAIL=...</code>
-                    <br />
-                    <code className="font-mono text-[10px] text-indigo-700">GOOGLE_SERVICE_ACCOUNT_PRIVATE_KEY="..."</code>
-                  </p>
-                </div>
-              </div>
-              <div className="pt-2 text-[11px] text-amber-900 font-medium">
-                💡 <strong>Important:</strong> Grant your service account email <strong>Editor</strong> permission on Google Drive folder <code className="font-mono">1cYj1YtJ0XoZV9omI09H-BiP7XajGHKz0</code> and your live Google Sheet.
+              <div className="p-3 bg-white rounded border border-amber-200 font-mono text-[10px] text-slate-800 space-y-0.5">
+                <div>PANELS_FIREBASE_PROJECT_ID=your-panels-project-id</div>
+                <div>PANELS_FIREBASE_API_KEY=...</div>
+                <div>PANELS_FIREBASE_AUTH_DOMAIN=your-panels-project-id.firebaseapp.com</div>
+                <div>PANELS_FIREBASE_STORAGE_BUCKET=your-panels-project-id.firebasestorage.app</div>
+                <div>PANELS_FIREBASE_MESSAGING_SENDER_ID=...</div>
+                <div>PANELS_FIREBASE_APP_ID=...</div>
+                <div>PANELS_FIREBASE_AUTH_EMAIL=... (or PANELS_FIREBASE_SERVICE_ACCOUNT_JSON)</div>
+                <div>PANELS_FIREBASE_AUTH_PASSWORD=...</div>
               </div>
             </div>
           )}
         </div>
 
-        {/* Google Workspace Resource IDs */}
+        {/* Document & Storage Configuration */}
         <div className="bg-white rounded-lg border border-slate-200 shadow-sm p-6 space-y-4">
           <div className="flex items-center gap-2 border-b border-slate-100 pb-3">
-            <Database className="w-5 h-5 text-emerald-600" />
-            <h2 className="text-sm font-bold text-slate-900">Configured Google Workspace Resources</h2>
+            <FileText className="w-5 h-5 text-emerald-600" />
+            <h2 className="text-sm font-bold text-slate-900">Document Engine & Object Storage</h2>
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
             <div className="p-3 bg-slate-50 border border-slate-200 rounded">
-              <div className="text-slate-500 font-semibold mb-1">Primary Business Database</div>
-              <div className="font-mono font-bold text-slate-900">Ambica_Engineers_ERP_2026-2027_fixed</div>
+              <div className="text-slate-500 font-semibold mb-1">Generated Document Format</div>
+              <div className="font-bold text-slate-900">PDF & HTML Letterhead Engine</div>
               <div className="text-[10px] text-emerald-700 mt-1 flex items-center gap-1 font-semibold">
                 <CheckCircle2 className="w-3.5 h-3.5" />
-                <span>Single Source of Truth Active</span>
+                <span>Google Sheets & Excel exports permanently disabled</span>
               </div>
             </div>
 
             <div className="p-3 bg-slate-50 border border-slate-200 rounded">
-              <div className="text-slate-500 font-semibold mb-1">Google Drive Output Folder</div>
-              <div className="font-mono font-bold text-slate-900">1cYj1YtJ0XoZV9omI09H-BiP7XajGHKz0</div>
-              <div className="text-[10px] text-slate-500 mt-1">Ambica ERP Output / 2026-2027</div>
-            </div>
-
-            <div className="p-3 bg-slate-50 border border-slate-200 rounded">
-              <div className="text-slate-500 font-semibold mb-1">Original Quotation Template ID</div>
-              <div className="font-mono font-bold text-slate-900">1gqy9ayxgQXSs7S28vMegrA7QCNE6Eks7</div>
-              <div className="text-[10px] text-slate-500 mt-1">quotaion format.xlsx (Original untouched)</div>
-            </div>
-
-            <div className="p-3 bg-slate-50 border border-slate-200 rounded">
-              <div className="text-slate-500 font-semibold mb-1">Original PI Template ID</div>
-              <div className="font-mono font-bold text-slate-900">14wE8Y4asvGfqsIJpBneMIeOWInoENamH</div>
-              <div className="text-[10px] text-slate-500 mt-1">Pi format.xls / pi_template.xlsx (Original untouched)</div>
+              <div className="text-slate-500 font-semibold mb-1 flex items-center gap-1.5">
+                <Cloud className="w-3.5 h-3.5 text-slate-600" />
+                <span>Cloudflare R2 PDF Storage</span>
+              </div>
+              <div className="font-mono font-bold text-slate-900">
+                {status?.r2Configured ? `Connected (${status.r2BucketName})` : 'Dynamic On-Demand PDF Fallback'}
+              </div>
+              <div className="text-[10px] text-slate-500 mt-1">
+                {status?.r2Configured
+                  ? 'Generated PDFs are archived to company-prefixed R2 keys.'
+                  : 'Set R2_ACCOUNT_ID, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY in backend/.env to archive PDFs on R2.'}
+              </div>
             </div>
           </div>
         </div>
@@ -219,7 +223,7 @@ export default function SettingsPage() {
               <thead className="bg-slate-50 text-slate-600 font-semibold border-b border-slate-200">
                 <tr>
                   <th className="px-4 py-2.5">Employee Name</th>
-                  <th className="px-4 py-2.5">Google Email</th>
+                  <th className="px-4 py-2.5">Account Email</th>
                   <th className="px-4 py-2.5">System Role</th>
                   <th className="px-4 py-2.5">Permissions & Scope</th>
                 </tr>

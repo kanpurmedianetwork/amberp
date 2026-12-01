@@ -209,17 +209,7 @@ export default function DocumentHistoryPage() {
                             title="Open, print, or save as PDF"
                           >
                             <Printer className={`w-3.5 h-3.5 ${isPanels ? 'text-indigo-600' : 'text-orange-600'}`} />
-                            <span>View & Print</span>
-                          </a>
-                          <a
-                            href={doc.sheetUrl || `/api/documents/excel?type=${doc.type.toLowerCase()}&id=${encodeURIComponent(doc.documentNo)}`}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="inline-flex items-center gap-1 px-2.5 py-1 bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-300 rounded text-xs font-medium transition-colors"
-                            title="Download Excel Worksheet"
-                          >
-                            <Download className="w-3.5 h-3.5 text-emerald-600" />
-                            <span>XLSX</span>
+                            <span>View & Print PDF</span>
                           </a>
                         </td>
                       </tr>

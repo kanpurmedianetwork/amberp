@@ -1,5 +1,5 @@
 import { Router, Response } from 'express';
-import { SheetsService } from '../services/sheets.service';
+import { DatabaseService } from '../services/database.service';
 import { AuditService } from '../services/audit.service';
 import { authMiddleware, requireRole, AuthenticatedRequest } from '../middleware/auth.middleware';
 
@@ -10,7 +10,7 @@ productRouter.get('/', authMiddleware, async (req: AuthenticatedRequest, res: Re
     const q = req.query.q as string | undefined;
     const activeOnly = req.query.active === 'true';
     const company = req.query.company as any;
-    const products = await SheetsService.getProducts(q, activeOnly, company);
+    const products = await DatabaseService.getProducts(q, activeOnly, company);
     res.json({ products });
   } catch (err: any) {
     res.status(500).json({ error: err.message || 'Failed to fetch products.' });
@@ -23,7 +23,7 @@ productRouter.post('/', authMiddleware, requireRole(['ADMIN']), async (req: Auth
     if (!description || !description.trim()) {
       return res.status(400).json({ error: 'Product description is required.' });
     }
-    const product = await SheetsService.saveProduct({ description, notes, active, company });
+    const product = await DatabaseService.saveProduct({ description, notes, active, company });
     const ip = AuditService.getClientIp(req);
     const userAgent = req.headers['user-agent'] || 'Unknown Device';
     AuditService.recordEdit({
@@ -44,7 +44,8 @@ productRouter.post('/', authMiddleware, requireRole(['ADMIN']), async (req: Auth
 
 productRouter.put('/:id', authMiddleware, requireRole(['ADMIN']), async (req: AuthenticatedRequest, res: Response) => {
   try {
-    const product = await SheetsService.updateProduct(req.params.id, req.body);
+    const company = (req.body?.company || req.query.company) as any;
+    const product = await DatabaseService.updateProduct(req.params.id, req.body, company);
     res.json({ product, message: 'Product updated successfully.' });
   } catch (err: any) {
     res.status(400).json({ error: err.message || 'Failed to update product.' });

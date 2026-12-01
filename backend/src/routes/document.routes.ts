@@ -2,7 +2,7 @@ import { Router, Request, Response } from 'express';
 import fs from 'fs';
 import path from 'path';
 import os from 'os';
-import { SheetsService } from '../services/sheets.service';
+import { DatabaseService } from '../services/database.service';
 import { DocumentService } from '../services/document.service';
 import { authMiddleware, AuthenticatedRequest } from '../middleware/auth.middleware';
 
@@ -13,7 +13,7 @@ documentRouter.get('/history', authMiddleware, async (req: AuthenticatedRequest,
     const search = req.query.search as string | undefined;
     const type = req.query.type as string | undefined;
     const company = req.query.company as any;
-    const entries = await SheetsService.getDocLog(search, type, company);
+    const entries = await DatabaseService.getDocLog(search, type, company);
     res.json({ documents: entries });
   } catch (err: any) {
     res.status(500).json({ error: err.message || 'Failed to fetch document history.' });
@@ -83,35 +83,5 @@ documentRouter.get('/view', async (req: Request, res: Response) => {
     res.status(404).send('Document not found.');
   } catch (err: any) {
     res.status(500).send('Error rendering document.');
-  }
-});
-
-// Dynamic In-Memory Excel Download Route
-documentRouter.get('/excel', async (req: Request, res: Response) => {
-  try {
-    const type = ((req.query.type as string) || '').toLowerCase();
-    const id = (req.query.id as string) || '';
-
-    if (type === 'quotation' && id) {
-      const buffer = await DocumentService.generateQuotationExcelBuffer(id);
-      if (!buffer) return res.status(404).send('Quotation not found.');
-      const safeName = id.replace(/[\/\\:]/g, '_');
-      res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
-      res.setHeader('Content-Disposition', `attachment; filename="Quotation - ${safeName}.xlsx"`);
-      return res.send(buffer);
-    }
-
-    if (type === 'pi' && id) {
-      const buffer = await DocumentService.generatePIExcelBuffer(id);
-      if (!buffer) return res.status(404).send('Proforma Invoice not found.');
-      const safeName = id.replace(/[\/\\:]/g, '_');
-      res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
-      res.setHeader('Content-Disposition', `attachment; filename="PI - ${safeName}.xlsx"`);
-      return res.send(buffer);
-    }
-
-    res.status(400).send('Invalid document type or ID.');
-  } catch (err: any) {
-    res.status(500).send('Error generating Excel file.');
   }
 });

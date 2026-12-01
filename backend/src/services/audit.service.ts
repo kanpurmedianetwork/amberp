@@ -41,32 +41,38 @@ export class AuditService {
       console.warn('[AuditService] Storage load error (using memory cache):', e.message);
     }
 
-    // 2. Load and merge persistent audit logs from Cloud Firestore (docLogs collection)
+    // 2. Load and merge persistent audit logs from configured Cloud Firestore DBs
     try {
-      const firestoreLogs = await FirestoreService.getAuditLogsFromDocLogs();
-      if (firestoreLogs.logins.length > 0 || firestoreLogs.exports.length > 0 || firestoreLogs.edits.length > 0) {
-        const loginMap = new Map<string, LoginLogEntry>();
-        this.loginLogs.forEach((l) => loginMap.set(l.id, l));
-        firestoreLogs.logins.forEach((l) => loginMap.set(l.id, l as LoginLogEntry));
-        this.loginLogs = Array.from(loginMap.values()).sort(
-          (a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime()
-        );
+      const companies: CompanyEntity[] = ['AMBICA_ENGINEERS'];
+      if (FirestoreService.isConfigured('AMBICA_PANELS')) {
+        companies.push('AMBICA_PANELS');
+      }
+      for (const comp of companies) {
+        const firestoreLogs = await FirestoreService.getAuditLogsFromDocLogs(comp);
+        if (firestoreLogs.logins.length > 0 || firestoreLogs.exports.length > 0 || firestoreLogs.edits.length > 0) {
+          const loginMap = new Map<string, LoginLogEntry>();
+          this.loginLogs.forEach((l) => loginMap.set(l.id, l));
+          firestoreLogs.logins.forEach((l) => loginMap.set(l.id, l as LoginLogEntry));
+          this.loginLogs = Array.from(loginMap.values()).sort(
+            (a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime()
+          );
 
-        const exportMap = new Map<string, ExportLogEntry>();
-        this.exportLogs.forEach((l) => exportMap.set(l.id, l));
-        firestoreLogs.exports.forEach((l) => exportMap.set(l.id, l as ExportLogEntry));
-        this.exportLogs = Array.from(exportMap.values()).sort(
-          (a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime()
-        );
+          const exportMap = new Map<string, ExportLogEntry>();
+          this.exportLogs.forEach((l) => exportMap.set(l.id, l));
+          firestoreLogs.exports.forEach((l) => exportMap.set(l.id, l as ExportLogEntry));
+          this.exportLogs = Array.from(exportMap.values()).sort(
+            (a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime()
+          );
 
-        const editMap = new Map<string, EditLogEntry>();
-        this.editLogs.forEach((l) => editMap.set(l.id, l));
-        firestoreLogs.edits.forEach((l) => editMap.set(l.id, l as EditLogEntry));
-        this.editLogs = Array.from(editMap.values()).sort(
-          (a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime()
-        );
+          const editMap = new Map<string, EditLogEntry>();
+          this.editLogs.forEach((l) => editMap.set(l.id, l));
+          firestoreLogs.edits.forEach((l) => editMap.set(l.id, l as EditLogEntry));
+          this.editLogs = Array.from(editMap.values()).sort(
+            (a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime()
+          );
 
-        this.saveToDisk();
+          this.saveToDisk();
+        }
       }
     } catch (err: any) {
       console.warn('[AuditService] Cloud Firestore audit load notice:', err.message);
@@ -147,8 +153,12 @@ export class AuditService {
     this.loginLogs.unshift(entry);
     this.saveToDisk();
 
-    // Persist securely to Cloud Firestore under docLogs collection
-    FirestoreService.syncRecord('docLogs', entry.id, { ...entry, auditType: 'LOGIN' }).catch(() => {});
+    // Persist securely to Cloud Firestore under the target company's docLogs collection
+    const targetComp: CompanyEntity =
+      data.company === 'AMBICA_PANELS' && FirestoreService.isConfigured('AMBICA_PANELS')
+        ? 'AMBICA_PANELS'
+        : 'AMBICA_ENGINEERS';
+    FirestoreService.syncRecord(targetComp, 'docLogs', entry.id, { ...entry, auditType: 'LOGIN' }).catch(() => {});
     return entry;
   }
 
@@ -182,8 +192,12 @@ export class AuditService {
     this.exportLogs.unshift(entry);
     this.saveToDisk();
 
-    // Persist securely to Cloud Firestore under docLogs collection
-    FirestoreService.syncRecord('docLogs', entry.id, { ...entry, auditType: 'EXPORT' }).catch(() => {});
+    // Persist securely to Cloud Firestore under the target company's docLogs collection
+    const targetComp: CompanyEntity =
+      data.company === 'AMBICA_PANELS' && FirestoreService.isConfigured('AMBICA_PANELS')
+        ? 'AMBICA_PANELS'
+        : 'AMBICA_ENGINEERS';
+    FirestoreService.syncRecord(targetComp, 'docLogs', entry.id, { ...entry, auditType: 'EXPORT' }).catch(() => {});
     return entry;
   }
 
@@ -217,37 +231,47 @@ export class AuditService {
     this.editLogs.unshift(entry);
     this.saveToDisk();
 
-    // Persist securely to Cloud Firestore under docLogs collection
-    FirestoreService.syncRecord('docLogs', entry.id, { ...entry, auditType: 'EDIT' }).catch(() => {});
+    // Persist securely to Cloud Firestore under the target company's docLogs collection
+    const targetComp: CompanyEntity =
+      data.company === 'AMBICA_PANELS' && FirestoreService.isConfigured('AMBICA_PANELS')
+        ? 'AMBICA_PANELS'
+        : 'AMBICA_ENGINEERS';
+    FirestoreService.syncRecord(targetComp, 'docLogs', entry.id, { ...entry, auditType: 'EDIT' }).catch(() => {});
     return entry;
   }
 
   public static async refreshFromCloud(): Promise<void> {
     try {
-      const firestoreLogs = await FirestoreService.getAuditLogsFromDocLogs();
-      if (firestoreLogs.logins.length > 0 || firestoreLogs.exports.length > 0 || firestoreLogs.edits.length > 0) {
-        const loginMap = new Map<string, LoginLogEntry>();
-        this.loginLogs.forEach((l) => loginMap.set(l.id, l));
-        firestoreLogs.logins.forEach((l) => loginMap.set(l.id, l as LoginLogEntry));
-        this.loginLogs = Array.from(loginMap.values()).sort(
-          (a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime()
-        );
+      const companies: CompanyEntity[] = ['AMBICA_ENGINEERS'];
+      if (FirestoreService.isConfigured('AMBICA_PANELS')) {
+        companies.push('AMBICA_PANELS');
+      }
+      for (const comp of companies) {
+        const firestoreLogs = await FirestoreService.getAuditLogsFromDocLogs(comp);
+        if (firestoreLogs.logins.length > 0 || firestoreLogs.exports.length > 0 || firestoreLogs.edits.length > 0) {
+          const loginMap = new Map<string, LoginLogEntry>();
+          this.loginLogs.forEach((l) => loginMap.set(l.id, l));
+          firestoreLogs.logins.forEach((l) => loginMap.set(l.id, l as LoginLogEntry));
+          this.loginLogs = Array.from(loginMap.values()).sort(
+            (a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime()
+          );
 
-        const exportMap = new Map<string, ExportLogEntry>();
-        this.exportLogs.forEach((l) => exportMap.set(l.id, l));
-        firestoreLogs.exports.forEach((l) => exportMap.set(l.id, l as ExportLogEntry));
-        this.exportLogs = Array.from(exportMap.values()).sort(
-          (a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime()
-        );
+          const exportMap = new Map<string, ExportLogEntry>();
+          this.exportLogs.forEach((l) => exportMap.set(l.id, l));
+          firestoreLogs.exports.forEach((l) => exportMap.set(l.id, l as ExportLogEntry));
+          this.exportLogs = Array.from(exportMap.values()).sort(
+            (a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime()
+          );
 
-        const editMap = new Map<string, EditLogEntry>();
-        this.editLogs.forEach((l) => editMap.set(l.id, l));
-        firestoreLogs.edits.forEach((l) => editMap.set(l.id, l as EditLogEntry));
-        this.editLogs = Array.from(editMap.values()).sort(
-          (a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime()
-        );
+          const editMap = new Map<string, EditLogEntry>();
+          this.editLogs.forEach((l) => editMap.set(l.id, l));
+          firestoreLogs.edits.forEach((l) => editMap.set(l.id, l as EditLogEntry));
+          this.editLogs = Array.from(editMap.values()).sort(
+            (a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime()
+          );
 
-        this.saveToDisk();
+          this.saveToDisk();
+        }
       }
     } catch {}
   }

@@ -1,0 +1,987 @@
+import { resolveCompanyEntity, getCompanyProfile } from '../config';
+import {
+  Customer,
+  Product,
+  Enquiry,
+  Order,
+  Quotation,
+  ProformaInvoice,
+  DocLogEntry,
+  DashboardStats,
+  DocumentItem,
+  DocumentVersionSnapshot,
+  CompanyEntity,
+  UserProfile,
+} from '../types';
+import { SequenceService } from './sequence.service';
+import { FirestoreService } from './firestore.service';
+import { AuditService } from './audit.service';
+
+function extractTrailingNumber(id: string): number {
+  const m = String(id || '').match(/(\d+)(?!.*\d)/);
+  return m ? parseInt(m[1], 10) : 0;
+}
+
+function buildItemsSummary(items: DocumentItem[]): string {
+  return (items || [])
+    .map(
+      (it) =>
+        `${String(it.description || '').trim()} | Qty: ${it.qty}${
+          it.unitPrice ? ` | Rate: ${it.unitPrice}` : ''
+        }${it.hsn ? ` | HSN: ${it.hsn}` : ''}`
+    )
+    .join(' ; ');
+}
+
+export class DatabaseService {
+  private static getTargetCompanies(company?: CompanyEntity | 'ALL'): CompanyEntity[] {
+    if (company === 'AMBICA_ENGINEERS' || company === 'AMBICA_PANELS') {
+      return [company];
+    }
+    const list: CompanyEntity[] = ['AMBICA_ENGINEERS'];
+    if (FirestoreService.isConfigured('AMBICA_PANELS')) {
+      list.push('AMBICA_PANELS');
+    }
+    return list;
+  }
+
+  public static async init(): Promise<void> {
+    await FirestoreService.init('AMBICA_ENGINEERS');
+    if (FirestoreService.isConfigured('AMBICA_PANELS')) {
+      await FirestoreService.init('AMBICA_PANELS');
+    }
+  }
+
+  // ==========================================
+  // DASHBOARD STATS
+  // ==========================================
+  public static async getDashboardStats(company?: CompanyEntity | 'ALL'): Promise<DashboardStats> {
+    await this.init();
+    const [customers, products, enquiries, orders, quotations, pis] = await Promise.all([
+      this.getCustomers(undefined, company),
+      this.getProducts(undefined, false, company),
+      this.getEnquiries(undefined, undefined, company),
+      this.getOrders(undefined, company),
+      this.getQuotations(undefined, company),
+      this.getPIs(undefined, company),
+    ]);
+
+    const targetCompany: CompanyEntity = company && company !== 'ALL' ? company : 'AMBICA_ENGINEERS';
+    const profile = getCompanyProfile(targetCompany);
+
+    const [tEnq, tOrd, tQuo, tPI] =
+      company === targetCompany
+        ? [enquiries, orders, quotations, pis]
+        : await Promise.all([
+            this.getEnquiries(undefined, undefined, targetCompany),
+            this.getOrders(undefined, targetCompany),
+            this.getQuotations(undefined, targetCompany),
+            this.getPIs(undefined, targetCompany),
+          ]);
+
+    let maxEnq = 0;
+    tEnq.forEach((e) => {
+      maxEnq = Math.max(maxEnq, extractTrailingNumber(e.id));
+    });
+
+    let maxQuo = 0;
+    tQuo.forEach((q) => {
+      maxQuo = Math.max(maxQuo, extractTrailingNumber(q.id));
+    });
+
+    let maxOrd = 0;
+    tOrd.forEach((o) => {
+      maxOrd = Math.max(maxOrd, extractTrailingNumber(o.id));
+    });
+
+    let maxPI = 0;
+    tPI.forEach((p) => {
+      maxPI = Math.max(maxPI, extractTrailingNumber(p.id));
+    });
+
+    const minQuoBase = targetCompany === 'AMBICA_PANELS' ? 1 : 6;
+    const nextEnquiryNo = `${profile.prefixes.enquiry}${String(maxEnq + 1).padStart(6, '0')}`;
+    const nextQuotationNo = `${profile.prefixes.quotation}${String(Math.max(maxQuo + 1, minQuoBase)).padStart(3, '0')}`;
+    const nextOrderNo = `${profile.prefixes.order}${maxOrd + 1}`;
+    const nextPINo = `${profile.prefixes.pi}${String(Math.max(maxPI + 1, minQuoBase)).padStart(3, '0')}`;
+
+    return {
+      historicalEnquiries: enquiries.length,
+      historicalQuotations: quotations.length,
+      historicalOrders: orders.length,
+      historicalPIs: pis.length,
+      customerCount: customers.length,
+      productCount: products.length,
+      nextEnquiryNo,
+      nextQuotationNo,
+      nextOrderNo,
+      nextPINo,
+    };
+  }
+
+  // ==========================================
+  // CUSTOMERS
+  // ==========================================
+  public static async getCustomers(query?: string, company?: CompanyEntity | 'ALL'): Promise<Customer[]> {
+    const companies = this.getTargetCompanies(company);
+    const q = (query || '').toLowerCase().trim();
+    const customers: Customer[] = [];
+
+    for (const comp of companies) {
+      const records = await FirestoreService.getRecords(comp, 'customers');
+      for (const raw of Object.values(records)) {
+        if (!raw || !raw.name) continue;
+        const customer: Customer = {
+          ...raw,
+          id: raw.id || '',
+          name: raw.name,
+          company: comp,
+        };
+        if (
+          !q ||
+          customer.name.toLowerCase().includes(q) ||
+          (customer.contactPerson && customer.contactPerson.toLowerCase().includes(q)) ||
+          (customer.city && customer.city.toLowerCase().includes(q)) ||
+          (customer.phone && customer.phone.includes(q)) ||
+          customer.id.toLowerCase().includes(q)
+        ) {
+          customers.push(customer);
+        }
+      }
+    }
+
+    return customers.sort((a, b) => extractTrailingNumber(a.id) - extractTrailingNumber(b.id));
+  }
+
+  public static async getCustomerById(id: string, company?: CompanyEntity): Promise<Customer | null> {
+    const companies = company ? [company] : this.getTargetCompanies('ALL');
+    for (const comp of companies) {
+      const list = await this.getCustomers(undefined, comp);
+      const found = list.find(
+        (c) => c.id.toLowerCase() === id.toLowerCase() || c.name.toLowerCase() === id.toLowerCase()
+      );
+      if (found) return found;
+    }
+    return null;
+  }
+
+  public static async saveCustomer(data: Partial<Customer>): Promise<Customer> {
+    const targetComp: CompanyEntity = data.company || 'AMBICA_ENGINEERS';
+    const existing = await this.getCustomers(undefined, targetComp);
+    const duplicate = existing.find((c) => c.name.toLowerCase() === (data.name || '').toLowerCase().trim());
+    if (duplicate) {
+      throw new Error(`Customer with name '${data.name}' already exists (${duplicate.id}).`);
+    }
+
+    let maxNum = 0;
+    existing.forEach((c) => {
+      const m = c.id.match(/CUST-(\d+)/i);
+      if (m) maxNum = Math.max(maxNum, parseInt(m[1], 10));
+    });
+
+    const newId = `CUST-${String(maxNum + 1).padStart(4, '0')}`;
+    const today = new Date().toISOString().split('T')[0];
+    const newCustomer: Customer = {
+      id: newId,
+      name: (data.name || '').trim(),
+      contactPerson: data.contactPerson?.trim() || '',
+      designation: data.designation?.trim() || '',
+      phone: data.phone?.trim() || '',
+      email: data.email?.trim() || '',
+      city: data.city?.trim() || '',
+      state: data.state?.trim() || '',
+      gstin: data.gstin?.trim() || '',
+      firstActivity: today,
+      latestActivity: today,
+      notes: data.notes?.trim() || '',
+      company: targetComp,
+    };
+
+    await FirestoreService.syncRecord(targetComp, 'customers', newCustomer.id, newCustomer);
+    return newCustomer;
+  }
+
+  public static async updateCustomer(
+    id: string,
+    data: Partial<Customer>,
+    company?: CompanyEntity
+  ): Promise<Customer> {
+    const existing = await this.getCustomerById(id, company || data.company);
+    if (!existing) {
+      throw new Error(`Customer with ID ${id} not found.`);
+    }
+    const targetComp: CompanyEntity = existing.company || company || 'AMBICA_ENGINEERS';
+
+    const updatedCustomer: Customer = {
+      ...existing,
+      name: data.name ? data.name.trim() : existing.name,
+      contactPerson: data.contactPerson !== undefined ? data.contactPerson.trim() : existing.contactPerson,
+      designation: data.designation !== undefined ? data.designation.trim() : existing.designation,
+      phone: data.phone !== undefined ? data.phone.trim() : existing.phone,
+      email: data.email !== undefined ? data.email.trim() : existing.email,
+      city: data.city !== undefined ? data.city.trim() : existing.city,
+      state: data.state !== undefined ? data.state.trim() : existing.state,
+      gstin: data.gstin !== undefined ? data.gstin.trim() : existing.gstin,
+      notes: data.notes !== undefined ? data.notes.trim() : existing.notes,
+      latestActivity: new Date().toISOString().split('T')[0],
+      company: targetComp,
+    };
+
+    await FirestoreService.syncRecord(targetComp, 'customers', existing.id, updatedCustomer);
+    return updatedCustomer;
+  }
+
+  // ==========================================
+  // PRODUCTS
+  // ==========================================
+  public static async getProducts(
+    query?: string,
+    activeOnly = false,
+    company?: CompanyEntity | 'ALL'
+  ): Promise<Product[]> {
+    const companies = this.getTargetCompanies(company);
+    const q = (query || '').toLowerCase().trim();
+    const products: Product[] = [];
+
+    for (const comp of companies) {
+      const records = await FirestoreService.getRecords(comp, 'products');
+      for (const raw of Object.values(records)) {
+        if (!raw || !raw.description) continue;
+        const isActive = raw.active !== false;
+        if (activeOnly && !isActive) continue;
+
+        const product: Product = {
+          ...raw,
+          id: raw.id || '',
+          description: raw.description,
+          active: isActive,
+          company: comp,
+        };
+
+        if (!q || product.description.toLowerCase().includes(q) || product.id.toLowerCase().includes(q)) {
+          products.push(product);
+        }
+      }
+    }
+
+    return products.sort((a, b) => extractTrailingNumber(a.id) - extractTrailingNumber(b.id));
+  }
+
+  public static async saveProduct(data: Partial<Product>): Promise<Product> {
+    const targetComp: CompanyEntity = data.company || 'AMBICA_ENGINEERS';
+    const existing = await this.getProducts(undefined, false, targetComp);
+
+    let maxNum = 0;
+    existing.forEach((p) => {
+      const m = p.id.match(/PROD-(\d+)/i);
+      if (m) maxNum = Math.max(maxNum, parseInt(m[1], 10));
+    });
+
+    const newId = `PROD-${String(maxNum + 1).padStart(4, '0')}`;
+    const newProduct: Product = {
+      id: newId,
+      description: (data.description || '').trim(),
+      normalizedKey: (data.description || '').toLowerCase().trim(),
+      defaultPrice: data.defaultPrice ? Number(data.defaultPrice) : 0,
+      oldPrice: 0,
+      notes: data.notes?.trim() || '',
+      active: data.active !== false,
+      company: targetComp,
+    };
+
+    await FirestoreService.syncRecord(targetComp, 'products', newProduct.id, newProduct);
+    return newProduct;
+  }
+
+  public static async updateProduct(id: string, data: Partial<Product>, company?: CompanyEntity): Promise<Product> {
+    const companies = company || data.company ? [company || data.company!] : this.getTargetCompanies('ALL');
+    let existing: Product | undefined;
+    let targetComp: CompanyEntity = 'AMBICA_ENGINEERS';
+
+    for (const comp of companies) {
+      const list = await this.getProducts(undefined, false, comp);
+      const found = list.find((p) => p.id.toLowerCase() === id.toLowerCase());
+      if (found) {
+        existing = found;
+        targetComp = comp;
+        break;
+      }
+    }
+
+    if (!existing) {
+      throw new Error(`Product with ID ${id} not found.`);
+    }
+
+    const updatedProduct: Product = {
+      ...existing,
+      description: data.description ? data.description.trim() : existing.description,
+      normalizedKey: data.description ? data.description.toLowerCase().trim() : existing.normalizedKey,
+      defaultPrice: data.defaultPrice !== undefined ? Number(data.defaultPrice) : existing.defaultPrice,
+      notes: data.notes !== undefined ? data.notes.trim() : existing.notes,
+      active: data.active !== undefined ? data.active : existing.active,
+      company: targetComp,
+    };
+
+    await FirestoreService.syncRecord(targetComp, 'products', existing.id, updatedProduct);
+    return updatedProduct;
+  }
+
+  // ==========================================
+  // ENQUIRIES
+  // ==========================================
+  public static async getEnquiries(
+    search?: string,
+    status?: string,
+    company?: CompanyEntity | 'ALL'
+  ): Promise<Enquiry[]> {
+    const companies = this.getTargetCompanies(company);
+    const s = (search || '').toLowerCase().trim();
+    const st = (status || '').toLowerCase().trim();
+    const enquiries: Enquiry[] = [];
+
+    for (const comp of companies) {
+      const records = await FirestoreService.getRecords(comp, 'enquiries');
+      for (const raw of Object.values(records)) {
+        if (!raw || !raw.id || !raw.customer) continue;
+        const currentStatus = raw.status || 'Open';
+        if (st && currentStatus.toLowerCase() !== st) continue;
+
+        const items: DocumentItem[] = Array.isArray(raw.items) ? raw.items : [];
+        const enquiry: Enquiry = {
+          ...raw,
+          id: raw.id,
+          date: raw.date || new Date().toISOString().split('T')[0],
+          customer: raw.customer,
+          status: currentStatus,
+          items,
+          allSummary: raw.allSummary || buildItemsSummary(items),
+          company: comp,
+          createdByName: raw.createdByName || raw.assignedPerson || 'Sales Executive',
+          createdByEmail: raw.createdByEmail || '',
+          createdByRole: raw.createdByRole || 'SALES',
+          createdByIp: raw.createdByIp || 'Recorded',
+          createdAt: raw.createdAt || raw.date,
+          version: raw.version || 1,
+          versionHistory: Array.isArray(raw.versionHistory) ? raw.versionHistory : [],
+        };
+
+        if (
+          !s ||
+          enquiry.id.toLowerCase().includes(s) ||
+          enquiry.customer.toLowerCase().includes(s) ||
+          (enquiry.contactPerson && enquiry.contactPerson.toLowerCase().includes(s)) ||
+          (enquiry.city && enquiry.city.toLowerCase().includes(s))
+        ) {
+          enquiries.push(enquiry);
+        }
+      }
+    }
+
+    return enquiries.sort((a, b) => extractTrailingNumber(b.id) - extractTrailingNumber(a.id));
+  }
+
+  public static async getEnquiryById(id: string, company?: CompanyEntity): Promise<Enquiry | null> {
+    const inferred = company || (String(id).toUpperCase().includes('ENR-AP') ? 'AMBICA_PANELS' : undefined);
+    const companies = inferred ? [inferred] : this.getTargetCompanies('ALL');
+    for (const comp of companies) {
+      const direct = await FirestoreService.getRecord(comp, 'enquiries', id);
+      if (direct && direct.id) {
+        return { ...direct, company: comp };
+      }
+      const list = await this.getEnquiries(undefined, undefined, comp);
+      const found = list.find((e) => e.id.toLowerCase() === id.toLowerCase());
+      if (found) return found;
+    }
+    return null;
+  }
+
+  public static async saveEnquiry(data: {
+    id?: string;
+    date?: string;
+    customer: string;
+    contactPerson?: string;
+    assignedPerson?: string;
+    city?: string;
+    state?: string;
+    phone?: string;
+    email?: string;
+    reference?: string;
+    status?: string;
+    remarks?: string;
+    items: DocumentItem[];
+    company?: CompanyEntity;
+    user?: { name: string; email: string; role: string };
+    ip?: string;
+  }): Promise<Enquiry> {
+    if (!data.customer) throw new Error('Customer is required.');
+    if (!data.items || data.items.length === 0) {
+      throw new Error('At least one item (Description + Qty) is required.');
+    }
+    for (const it of data.items) {
+      if (!it.description.trim()) throw new Error('Item description cannot be empty.');
+      if (!it.qty || it.qty <= 0) throw new Error(`Invalid quantity for item "${it.description}". Must be > 0.`);
+    }
+
+    const targetCompany: CompanyEntity = data.company || resolveCompanyEntity(data.id || '');
+    let enqId = data.id?.trim();
+
+    if (!enqId) {
+      const existing = await this.getEnquiries(undefined, undefined, targetCompany);
+      let maxNum = 0;
+      existing.forEach((e) => {
+        maxNum = Math.max(maxNum, extractTrailingNumber(e.id));
+      });
+      enqId = await SequenceService.getNextEnquiryNumber(maxNum, targetCompany);
+    }
+
+    const summaryStr = buildItemsSummary(data.items);
+    const enqDate = data.date || new Date().toISOString().split('T')[0];
+    const status = data.status || 'Open';
+
+    const resultEnquiry: Enquiry = {
+      id: enqId,
+      date: enqDate,
+      customer: data.customer.trim(),
+      assignedPerson: data.assignedPerson || data.user?.name || '',
+      city: data.city?.trim() || '',
+      state: data.state?.trim() || '',
+      contactPerson: data.contactPerson?.trim() || '',
+      phone: data.phone?.trim() || '',
+      email: data.email?.trim() || '',
+      reference: data.reference?.trim() || '',
+      status,
+      remarks: data.remarks?.trim() || '',
+      items: data.items,
+      allSummary: summaryStr,
+      company: targetCompany,
+      createdByName: data.user?.name || data.assignedPerson || 'Sales Executive',
+      createdByEmail: data.user?.email || '',
+      createdByRole: data.user?.role || 'SALES',
+      createdByIp: data.ip || 'Recorded',
+      createdAt: new Date().toISOString(),
+      version: 1,
+      versionHistory: [],
+    };
+
+    await FirestoreService.syncRecord(targetCompany, 'enquiries', resultEnquiry.id, resultEnquiry);
+    return resultEnquiry;
+  }
+
+  public static async updateEnquiry(
+    id: string,
+    data: {
+      customer?: string;
+      contactPerson?: string;
+      assignedPerson?: string;
+      city?: string;
+      state?: string;
+      phone?: string;
+      email?: string;
+      status?: string;
+      remarks?: string;
+      items: DocumentItem[];
+      changeNote?: string;
+      company?: CompanyEntity;
+    },
+    user: UserProfile,
+    ip: string,
+    userAgent: string
+  ): Promise<Enquiry> {
+    const existing = await this.getEnquiryById(id, data.company);
+    if (!existing) throw new Error(`Enquiry ${id} not found.`);
+    const targetCompany: CompanyEntity = existing.company || resolveCompanyEntity(existing.id);
+
+    if (!data.items || data.items.length === 0) {
+      throw new Error('At least one item is required.');
+    }
+    for (const it of data.items) {
+      if (!it.description.trim()) throw new Error('Item description cannot be empty.');
+      if (!it.qty || it.qty <= 0) throw new Error(`Invalid quantity for item "${it.description}". Must be > 0.`);
+    }
+
+    const currentVersion = existing.version || 1;
+    const prevSubTotal = existing.items.reduce(
+      (sum, it) => sum + (it.amount || (it.unitPrice || 0) * (it.qty || 1)),
+      0
+    );
+    const prevSnapshot: DocumentVersionSnapshot = {
+      version: currentVersion,
+      timestamp: existing.lastModifiedAt || existing.createdAt || existing.date,
+      modifiedBy: {
+        name: existing.lastModifiedByName || existing.createdByName || existing.assignedPerson || 'Initial Author',
+        email: existing.lastModifiedByEmail || existing.createdByEmail || '',
+        role: existing.lastModifiedByRole || existing.createdByRole || 'SALES',
+        ip: existing.lastModifiedByIp || existing.createdByIp || '127.0.0.1',
+      },
+      changeNote: existing.lastChangeNote || (currentVersion === 1 ? 'Initial Generated Record' : `Revision ${currentVersion}`),
+      items: existing.items,
+      totals: {
+        subTotal: prevSubTotal,
+        gstAmount: Math.round(prevSubTotal * 0.18 * 100) / 100,
+        roundOff: 0,
+        totalAmount: Math.round(prevSubTotal * 1.18),
+      },
+    };
+
+    const existingHistory = existing.versionHistory || [];
+    const newHistory = [...existingHistory, prevSnapshot].slice(-2);
+    const newVersion = currentVersion + 1;
+    const nowIso = new Date().toISOString();
+    const summaryStr = buildItemsSummary(data.items);
+
+    const updatedEnquiry: Enquiry = {
+      ...existing,
+      customer: data.customer ? data.customer.trim() : existing.customer,
+      status: data.status || existing.status,
+      contactPerson: data.contactPerson !== undefined ? data.contactPerson.trim() : existing.contactPerson,
+      assignedPerson: data.assignedPerson !== undefined ? data.assignedPerson.trim() : existing.assignedPerson,
+      city: data.city !== undefined ? data.city.trim() : existing.city,
+      state: data.state !== undefined ? data.state.trim() : existing.state,
+      phone: data.phone !== undefined ? data.phone.trim() : existing.phone,
+      email: data.email !== undefined ? data.email.trim() : existing.email,
+      remarks: data.remarks !== undefined ? data.remarks.trim() : existing.remarks,
+      items: data.items,
+      allSummary: summaryStr,
+      company: targetCompany,
+      version: newVersion,
+      versionHistory: newHistory,
+      lastModifiedAt: nowIso,
+      lastModifiedByName: user.name,
+      lastModifiedByEmail: user.email,
+      lastModifiedByRole: user.role,
+      lastModifiedByIp: ip,
+      lastChangeNote: data.changeNote || `Updated enquiry configuration (v${newVersion})`,
+    };
+
+    await FirestoreService.syncRecord(targetCompany, 'enquiries', updatedEnquiry.id, updatedEnquiry);
+
+    AuditService.recordEdit({
+      user,
+      ip,
+      action: 'UPDATE',
+      entityType: 'ENQUIRY',
+      entityId: updatedEnquiry.id,
+      details: `Updated Enquiry configuration (v${newVersion}) - Note: ${updatedEnquiry.lastChangeNote}`,
+      userAgent,
+      company: targetCompany,
+    }).catch(() => {});
+
+    return updatedEnquiry;
+  }
+
+  public static async updateEnquiryStatus(enquiryId: string, status: string, company?: CompanyEntity): Promise<void> {
+    const existing = await this.getEnquiryById(enquiryId, company);
+    if (!existing) return;
+    const targetCompany = existing.company || resolveCompanyEntity(enquiryId);
+    await FirestoreService.syncRecord(targetCompany, 'enquiries', existing.id, { ...existing, status });
+  }
+
+  // ==========================================
+  // ORDERS
+  // ==========================================
+  public static async getOrders(search?: string, company?: CompanyEntity | 'ALL'): Promise<Order[]> {
+    const companies = this.getTargetCompanies(company);
+    const s = (search || '').toLowerCase().trim();
+    const orders: Order[] = [];
+
+    for (const comp of companies) {
+      const records = await FirestoreService.getRecords(comp, 'orders');
+      for (const raw of Object.values(records)) {
+        if (!raw || !raw.id || !raw.customer) continue;
+        const items: DocumentItem[] = Array.isArray(raw.items) ? raw.items : [];
+        const order: Order = {
+          ...raw,
+          id: raw.id,
+          orderId: raw.orderId || raw.id,
+          sourceEnquiryId: raw.sourceEnquiryId || '',
+          date: raw.date || new Date().toISOString().split('T')[0],
+          customer: raw.customer,
+          status: raw.status || 'Open',
+          items,
+          allSummary: raw.allSummary || buildItemsSummary(items),
+          company: comp,
+        };
+
+        if (
+          !s ||
+          order.id.toLowerCase().includes(s) ||
+          order.customer.toLowerCase().includes(s) ||
+          order.sourceEnquiryId.toLowerCase().includes(s)
+        ) {
+          orders.push(order);
+        }
+      }
+    }
+
+    return orders.sort((a, b) => extractTrailingNumber(b.id) - extractTrailingNumber(a.id));
+  }
+
+  public static async convertEnquiryToOrder(enquiryId: string, orderData?: any): Promise<Order> {
+    const enquiry = await this.getEnquiryById(enquiryId, orderData?.company);
+    if (!enquiry) throw new Error(`Enquiry ${enquiryId} not found.`);
+
+    const targetCompany: CompanyEntity = enquiry.company || resolveCompanyEntity(enquiryId);
+    const existingOrders = await this.getOrders(undefined, targetCompany);
+    const duplicate = existingOrders.find(
+      (o) => o.sourceEnquiryId.toLowerCase() === enquiryId.toLowerCase()
+    );
+    if (duplicate) {
+      throw new Error(`Enquiry ${enquiryId} has already been converted to Order ${duplicate.id}.`);
+    }
+
+    let maxOrd = 0;
+    existingOrders.forEach((o) => {
+      maxOrd = Math.max(maxOrd, extractTrailingNumber(o.id));
+    });
+
+    const orderId = await SequenceService.getNextOrderNumber(maxOrd, targetCompany);
+    const orderDate = new Date().toISOString().split('T')[0];
+    const summaryStr = buildItemsSummary(enquiry.items);
+
+    const resultOrder: Order = {
+      id: orderId,
+      orderId,
+      sourceEnquiryId: enquiryId,
+      date: orderDate,
+      customer: enquiry.customer,
+      contactPerson: enquiry.contactPerson || '',
+      assignedPerson: enquiry.assignedPerson || '',
+      city: enquiry.city || '',
+      state: enquiry.state || '',
+      phone: enquiry.phone || '',
+      email: enquiry.email || '',
+      status: 'Open',
+      modeOfDispatch: orderData?.modeOfDispatch || '',
+      docketNumber: orderData?.docketNumber || '',
+      reference: enquiry.reference || '',
+      remarks: enquiry.remarks || '',
+      items: enquiry.items,
+      allSummary: summaryStr,
+      company: targetCompany,
+    };
+
+    await FirestoreService.syncRecord(targetCompany, 'orders', resultOrder.id, resultOrder);
+    await this.updateEnquiryStatus(enquiryId, 'Order Created', targetCompany);
+    await this.appendDocLog({
+      timestamp: new Date().toISOString(),
+      type: 'ORDER',
+      documentNo: orderId,
+      sourceDocument: enquiryId,
+      customer: enquiry.customer,
+      pdfUrl: '',
+      company: targetCompany,
+    });
+
+    return resultOrder;
+  }
+
+  // ==========================================
+  // QUOTATIONS
+  // ==========================================
+  public static async getQuotations(search?: string, company?: CompanyEntity | 'ALL'): Promise<Quotation[]> {
+    const companies = this.getTargetCompanies(company);
+    const s = (search || '').toLowerCase().trim();
+    const quotations: Quotation[] = [];
+
+    for (const comp of companies) {
+      const records = await FirestoreService.getRecords(comp, 'quotations');
+      for (const raw of Object.values(records)) {
+        if (!raw || !raw.id || !raw.customer) continue;
+        const items: DocumentItem[] = Array.isArray(raw.items) ? raw.items : [];
+        const qtn: Quotation = {
+          ...raw,
+          id: raw.id,
+          date: raw.date || new Date().toISOString().split('T')[0],
+          customer: raw.customer,
+          sourceEnquiryId: raw.sourceEnquiryId || '',
+          status: raw.status || 'GENERATED',
+          items,
+          allSummary: raw.allSummary || buildItemsSummary(items),
+          company: comp,
+          version: raw.version || 1,
+          versionHistory: Array.isArray(raw.versionHistory) ? raw.versionHistory : [],
+        };
+
+        if (
+          !s ||
+          qtn.id.toLowerCase().includes(s) ||
+          qtn.customer.toLowerCase().includes(s) ||
+          (qtn.sourceEnquiryId && qtn.sourceEnquiryId.toLowerCase().includes(s))
+        ) {
+          quotations.push(qtn);
+        }
+      }
+    }
+
+    return quotations.sort((a, b) => extractTrailingNumber(b.id) - extractTrailingNumber(a.id));
+  }
+
+  public static async saveQuotationRecord(qtn: Quotation): Promise<void> {
+    const targetCompany: CompanyEntity = qtn.company || resolveCompanyEntity(qtn.id);
+    const record: Quotation = {
+      ...qtn,
+      allSummary: qtn.allSummary || buildItemsSummary(qtn.items),
+      company: targetCompany,
+      version: qtn.version || 1,
+      versionHistory: qtn.versionHistory || [],
+    };
+    await FirestoreService.syncRecord(targetCompany, 'quotations', record.id, record);
+  }
+
+  public static async updateQuotation(
+    id: string,
+    data: { items: DocumentItem[]; remarks?: string; changeNote?: string },
+    user: UserProfile,
+    ip: string,
+    userAgent: string
+  ): Promise<Quotation> {
+    const targetCompany = resolveCompanyEntity(id);
+    const quotations = await this.getQuotations(undefined, targetCompany);
+    const existing = quotations.find((q) => q.id.toLowerCase() === id.toLowerCase());
+    if (!existing) throw new Error(`Quotation ${id} not found.`);
+
+    if (!data.items || data.items.length === 0) {
+      throw new Error('At least one item is required.');
+    }
+
+    const { DocumentService } = await import('./document.service');
+    const calc = await DocumentService.enrichItemsWithCalculations(data.items);
+    const updatedItems = calc.items;
+    const currentVersion = existing.version || 1;
+    const prevSubTotal = existing.items.reduce(
+      (sum, it) => sum + (it.amount || (it.unitPrice || 0) * (it.qty || 1)),
+      0
+    );
+
+    const prevSnapshot: DocumentVersionSnapshot = {
+      version: currentVersion,
+      timestamp: existing.lastModifiedAt || existing.date,
+      modifiedBy: {
+        name: existing.lastModifiedByName || existing.assignedPerson || 'Initial Author',
+        email: existing.lastModifiedByEmail || '',
+        role: existing.lastModifiedByRole || 'SALES',
+        ip: existing.lastModifiedByIp || '127.0.0.1',
+      },
+      changeNote:
+        existing.lastChangeNote || (currentVersion === 1 ? 'Initial Generated Version' : `Revision ${currentVersion}`),
+      items: existing.items,
+      totals: {
+        subTotal: prevSubTotal,
+        gstAmount: Math.round(prevSubTotal * 0.18 * 100) / 100,
+        roundOff: 0,
+        totalAmount: Math.round(prevSubTotal * 1.18),
+      },
+    };
+
+    const existingHistory = existing.versionHistory || [];
+    const newHistory = [...existingHistory, prevSnapshot].slice(-2);
+    const newVersion = currentVersion + 1;
+    const nowIso = new Date().toISOString();
+    const summaryStr = buildItemsSummary(updatedItems);
+
+    const updatedQuotation: Quotation = {
+      ...existing,
+      version: newVersion,
+      versionHistory: newHistory,
+      items: updatedItems,
+      allSummary: summaryStr,
+      remarks: data.remarks !== undefined ? data.remarks : existing.remarks,
+      company: targetCompany,
+      lastModifiedAt: nowIso,
+      lastModifiedByName: user.name,
+      lastModifiedByEmail: user.email,
+      lastModifiedByRole: user.role,
+      lastModifiedByIp: ip,
+      lastChangeNote: data.changeNote || `Updated pricing & item configuration (v${newVersion})`,
+    };
+
+    await FirestoreService.syncRecord(targetCompany, 'quotations', updatedQuotation.id, updatedQuotation);
+    return updatedQuotation;
+  }
+
+  // ==========================================
+  // PROFORMA INVOICES (PI)
+  // ==========================================
+  public static async getPIs(search?: string, company?: CompanyEntity | 'ALL'): Promise<ProformaInvoice[]> {
+    const companies = this.getTargetCompanies(company);
+    const s = (search || '').toLowerCase().trim();
+    const pis: ProformaInvoice[] = [];
+
+    for (const comp of companies) {
+      const records = await FirestoreService.getRecords(comp, 'proformaInvoices');
+      for (const raw of Object.values(records)) {
+        if (!raw || !raw.id || !raw.customer) continue;
+        const items: DocumentItem[] = Array.isArray(raw.items) ? raw.items : [];
+        const pi: ProformaInvoice = {
+          ...raw,
+          id: raw.id,
+          date: raw.date || new Date().toISOString().split('T')[0],
+          customer: raw.customer,
+          sourceOrderId: raw.sourceOrderId || '',
+          status: raw.status || 'GENERATED',
+          items,
+          allSummary: raw.allSummary || buildItemsSummary(items),
+          company: comp,
+          version: raw.version || 1,
+          versionHistory: Array.isArray(raw.versionHistory) ? raw.versionHistory : [],
+        };
+
+        if (
+          !s ||
+          pi.id.toLowerCase().includes(s) ||
+          pi.customer.toLowerCase().includes(s) ||
+          (pi.sourceOrderId && pi.sourceOrderId.toLowerCase().includes(s))
+        ) {
+          pis.push(pi);
+        }
+      }
+    }
+
+    return pis.sort((a, b) => extractTrailingNumber(b.id) - extractTrailingNumber(a.id));
+  }
+
+  public static async savePIRecord(pi: ProformaInvoice): Promise<void> {
+    const targetCompany: CompanyEntity = pi.company || resolveCompanyEntity(pi.id);
+    const record: ProformaInvoice = {
+      ...pi,
+      allSummary: pi.allSummary || buildItemsSummary(pi.items),
+      company: targetCompany,
+      version: pi.version || 1,
+      versionHistory: pi.versionHistory || [],
+    };
+    await FirestoreService.syncRecord(targetCompany, 'proformaInvoices', record.id, record);
+  }
+
+  public static async updatePI(
+    id: string,
+    data: { items: DocumentItem[]; remarks?: string; changeNote?: string },
+    user: UserProfile,
+    ip: string,
+    userAgent: string
+  ): Promise<ProformaInvoice> {
+    const targetCompany = resolveCompanyEntity(id);
+    const pis = await this.getPIs(undefined, targetCompany);
+    const existing = pis.find((p) => p.id.toLowerCase() === id.toLowerCase());
+    if (!existing) throw new Error(`Proforma Invoice ${id} not found.`);
+
+    if (!data.items || data.items.length === 0) {
+      throw new Error('At least one item is required.');
+    }
+
+    const { DocumentService } = await import('./document.service');
+    const calc = await DocumentService.enrichItemsWithCalculations(data.items);
+    const updatedItems = calc.items;
+    const currentVersion = existing.version || 1;
+    const prevSubTotal = existing.items.reduce(
+      (sum, it) => sum + (it.amount || (it.unitPrice || 0) * (it.qty || 1)),
+      0
+    );
+
+    const prevSnapshot: DocumentVersionSnapshot = {
+      version: currentVersion,
+      timestamp: existing.lastModifiedAt || existing.date,
+      modifiedBy: {
+        name: existing.lastModifiedByName || existing.assignedPerson || 'Initial Author',
+        email: existing.lastModifiedByEmail || '',
+        role: existing.lastModifiedByRole || 'OPERATIONS',
+        ip: existing.lastModifiedByIp || '127.0.0.1',
+      },
+      changeNote:
+        existing.lastChangeNote || (currentVersion === 1 ? 'Initial Generated Version' : `Revision ${currentVersion}`),
+      items: existing.items,
+      totals: {
+        subTotal: prevSubTotal,
+        gstAmount: Math.round(prevSubTotal * 0.18 * 100) / 100,
+        roundOff: 0,
+        totalAmount: Math.round(prevSubTotal * 1.18),
+      },
+    };
+
+    const existingHistory = existing.versionHistory || [];
+    const newHistory = [...existingHistory, prevSnapshot].slice(-2);
+    const newVersion = currentVersion + 1;
+    const nowIso = new Date().toISOString();
+    const summaryStr = buildItemsSummary(updatedItems);
+
+    const updatedPI: ProformaInvoice = {
+      ...existing,
+      version: newVersion,
+      versionHistory: newHistory,
+      items: updatedItems,
+      allSummary: summaryStr,
+      remarks: data.remarks !== undefined ? data.remarks : existing.remarks,
+      company: targetCompany,
+      lastModifiedAt: nowIso,
+      lastModifiedByName: user.name,
+      lastModifiedByEmail: user.email,
+      lastModifiedByRole: user.role,
+      lastModifiedByIp: ip,
+      lastChangeNote: data.changeNote || `Updated pricing & item configuration (v${newVersion})`,
+    };
+
+    await FirestoreService.syncRecord(targetCompany, 'proformaInvoices', updatedPI.id, updatedPI);
+    return updatedPI;
+  }
+
+  // ==========================================
+  // DOCUMENT HISTORY (docLogs)
+  // ==========================================
+  public static async getDocLog(
+    search?: string,
+    type?: string,
+    company?: CompanyEntity | 'ALL'
+  ): Promise<DocLogEntry[]> {
+    const companies = this.getTargetCompanies(company);
+    const s = (search || '').toLowerCase().trim();
+    const t = (type || '').toUpperCase().trim();
+    const entries: DocLogEntry[] = [];
+
+    for (const comp of companies) {
+      const records = await FirestoreService.getRecords(comp, 'docLogs');
+      for (const [docId, raw] of Object.entries(records)) {
+        if (!raw || raw.auditType || docId.startsWith('LOG-') || docId.startsWith('EXP-') || docId.startsWith('EDT-')) {
+          continue;
+        }
+        const docNo = raw.documentNo || '';
+        if (!docNo) continue;
+
+        const docType = (raw.type || 'QUOTATION').toUpperCase() as any;
+        if (t && docType !== t) continue;
+
+        const entry: DocLogEntry = {
+          timestamp: raw.timestamp || '',
+          type: docType,
+          documentNo: docNo,
+          sourceDocument: raw.sourceDocument || '',
+          customer: raw.customer || '',
+          sheetFileId: '',
+          sheetUrl: '',
+          pdfUrl: raw.pdfUrl || '',
+          company: comp,
+        };
+
+        if (
+          !s ||
+          entry.documentNo.toLowerCase().includes(s) ||
+          entry.customer.toLowerCase().includes(s) ||
+          entry.sourceDocument.toLowerCase().includes(s)
+        ) {
+          entries.push(entry);
+        }
+      }
+    }
+
+    return entries.sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime());
+  }
+
+  public static async appendDocLog(entry: DocLogEntry): Promise<void> {
+    const targetCompany = entry.company || resolveCompanyEntity(entry.documentNo);
+    const record: DocLogEntry = {
+      ...entry,
+      sheetFileId: '',
+      sheetUrl: '',
+      company: targetCompany,
+    };
+    await FirestoreService.syncRecord(targetCompany, 'docLogs', `${record.type}_${record.documentNo}`, record);
+  }
+}

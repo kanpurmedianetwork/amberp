@@ -217,8 +217,8 @@ export interface DocLogEntry {
   documentNo: string;
   sourceDocument: string;
   customer: string;
-  sheetFileId: string;
-  sheetUrl: string;
+  sheetFileId?: string;
+  sheetUrl?: string;
   pdfUrl: string;
   company?: CompanyEntity;
 }

@@ -1,7 +1,8 @@
 import express from 'express';
 import cors from 'cors';
 import { config } from './config';
-import { SheetsService } from './services/sheets.service';
+import { DatabaseService } from './services/database.service';
+import { FirestoreService } from './services/firestore.service';
 import { authRouter } from './routes/auth.routes';
 import { dashboardRouter } from './routes/dashboard.routes';
 import { customerRouter } from './routes/customer.routes';
@@ -81,14 +82,20 @@ app.use((err: any, req: express.Request, res: express.Response, next: express.Ne
 // Initialize Services and Start Server
 async function startServer() {
   try {
-    console.log('Initializing Ambica ERP Data Services...');
-    await SheetsService.init();
-    console.log('Google Sheets / Local Workbook synchronized successfully.');
+    console.log('Initializing Ambica ERP Dual-Database Services...');
+    await DatabaseService.init();
+    const dbStatus = await FirestoreService.getDatabaseStatus();
+    console.log(
+      `[DB:AMBICA_ENGINEERS] project=${dbStatus.AMBICA_ENGINEERS.projectId || 'unset'} connected=${dbStatus.AMBICA_ENGINEERS.connected}`
+    );
+    console.log(
+      `[DB:AMBICA_PANELS]    project=${dbStatus.AMBICA_PANELS.projectId || 'unset'} connected=${dbStatus.AMBICA_PANELS.connected}`
+    );
 
     app.listen(config.port, () => {
       console.log(`===================================================`);
-      console.log(` Ambica Engineers ERP Server running on port ${config.port}`);
-      console.log(` Ready for Google Workspace and Cloudflare Pages`);
+      console.log(` Ambica Group ERP Server running on port ${config.port}`);
+      console.log(` Separate Firebase Databases: Engineers + Panels`);
       console.log(`===================================================`);
     });
   } catch (err) {

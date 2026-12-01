@@ -197,7 +197,6 @@ export function DocumentModal({
   };
 
   const previewUrl = `/api/documents/view?type=${documentType === 'QUOTATION' ? 'quotation' : 'pi'}&id=${encodeURIComponent(document.id)}`;
-  const excelUrl = `/api/documents/excel?type=${documentType === 'QUOTATION' ? 'quotation' : 'pi'}&id=${encodeURIComponent(document.id)}`;
 
   return (
     <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4 z-50 overflow-y-auto">
@@ -694,15 +693,6 @@ export function DocumentModal({
                   >
                     <Printer className="w-3.5 h-3.5" />
                     <span>Open / Print PDF</span>
-                  </a>
-                  <a
-                    href={excelUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1 px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-800 border border-slate-300 rounded text-xs font-bold"
-                  >
-                    <Download className="w-3.5 h-3.5 text-emerald-600" />
-                    <span>Download XLSX</span>
                   </a>
                 </div>
               </div>

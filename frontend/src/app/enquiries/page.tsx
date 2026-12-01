@@ -188,7 +188,7 @@ export default function EnquiriesPage() {
                 {loading ? (
                   <tr>
                     <td colSpan={8} className="px-4 py-8 text-center text-slate-400">
-                      Loading enquiries from Google Sheets...
+                      Loading enquiries from Cloud Firestore...
                     </td>
                   </tr>
                 ) : enquiries.length === 0 ? (
