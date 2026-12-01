@@ -17,9 +17,23 @@ import { adminRouter } from './routes/admin.routes';
 
 const app = express();
 
+const allowedOrigins = config.corsOrigin
+  .split(',')
+  .map((o) => o.trim().replace(/\/+$/, ''))
+  .filter(Boolean);
+
 app.use(
   cors({
-    origin: (origin, callback) => callback(null, true),
+    origin: (origin, callback) => {
+      if (!origin || allowedOrigins.includes('*')) {
+        return callback(null, true);
+      }
+      const normalized = origin.trim().replace(/\/+$/, '');
+      if (allowedOrigins.includes(normalized)) {
+        return callback(null, true);
+      }
+      return callback(new Error(`CORS blocked origin: ${origin}`));
+    },
     credentials: true,
   })
 );
