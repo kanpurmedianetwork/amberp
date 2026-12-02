@@ -15,7 +15,6 @@ import {
   User,
   Globe,
   Printer,
-  Download,
   RotateCcw,
   CheckCircle2,
 } from 'lucide-react';

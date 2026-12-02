@@ -2,7 +2,7 @@
 
 import React from 'react';
 import Link from 'next/link';
-import { PlusCircle, ExternalLink, Database, FileSpreadsheet, Building2, Layers, ArrowLeftRight } from 'lucide-react';
+import { PlusCircle, Database, ArrowLeftRight } from 'lucide-react';
 import { useAuth } from '../../lib/auth-context';
 import { useCompany } from '../../lib/company-context';
 

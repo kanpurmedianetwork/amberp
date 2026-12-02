@@ -163,8 +163,7 @@ export interface Quotation {
   reference?: string;
   items: DocumentItem[];
   allSummary?: string;
-  sheetFileId?: string;
-  sheetUrl?: string;
+  storageKey?: string;
   pdfUrl?: string;
   company?: CompanyEntity;
   version?: number;
@@ -196,8 +195,7 @@ export interface ProformaInvoice {
   reference?: string;
   items: DocumentItem[];
   allSummary?: string;
-  sheetFileId?: string;
-  sheetUrl?: string;
+  storageKey?: string;
   pdfUrl?: string;
   company?: CompanyEntity;
   version?: number;
@@ -216,8 +214,7 @@ export interface DocLogEntry {
   documentNo: string;
   sourceDocument: string;
   customer: string;
-  sheetFileId: string;
-  sheetUrl: string;
+  storageKey?: string;
   pdfUrl: string;
   company?: CompanyEntity;
 }

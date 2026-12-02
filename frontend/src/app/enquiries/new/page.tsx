@@ -16,7 +16,6 @@ import {
   Mail,
   CheckCircle,
   Printer,
-  Download,
 } from 'lucide-react';
 import { Header } from '../../../components/layout/Header';
 import { ProductSelect } from '../../../components/common/ProductSelect';

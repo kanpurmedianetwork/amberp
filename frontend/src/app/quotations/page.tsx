@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState, Suspense } from 'react';
 import { useSearchParams } from 'next/navigation';
-import { FileText, Search, Plus, Download, AlertCircle, CheckCircle, ExternalLink, Printer, Edit, History } from 'lucide-react';
+import { FileText, Search, Plus, AlertCircle, CheckCircle, Printer, Edit, History } from 'lucide-react';
 import { Header } from '../../components/layout/Header';
 import { CompanyTabs } from '../../components/common/CompanyTabs';
 import { DocumentModal, DocumentModalTab } from '../../components/documents/DocumentModal';

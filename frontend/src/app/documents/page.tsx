@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
-import { History, Search, Download, ExternalLink, Filter, Printer } from 'lucide-react';
+import { History, Search, Filter, Printer } from 'lucide-react';
 import { Header } from '../../components/layout/Header';
 import { CompanyTabs } from '../../components/common/CompanyTabs';
 import { apiRequest } from '../../lib/api';

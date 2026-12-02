@@ -390,8 +390,7 @@ export class DocumentService {
       status: 'GENERATED',
       remarks: enquiry.remarks,
       items: calc.items,
-      sheetFileId: fileId,
-      sheetUrl: '',
+      storageKey: fileId,
       pdfUrl,
       company,
     };
@@ -403,8 +402,7 @@ export class DocumentService {
       documentNo: docNo,
       sourceDocument: enquiryId,
       customer: enquiry.customer,
-      sheetFileId: fileId,
-      sheetUrl: '',
+      storageKey: fileId,
       pdfUrl,
       company,
     });
@@ -532,8 +530,7 @@ export class DocumentService {
       orderDate: order.date || todayDateStr,
       remarks: order.remarks,
       items: calc.items,
-      sheetFileId: fileId,
-      sheetUrl: '',
+      storageKey: fileId,
       pdfUrl,
       company,
     };
@@ -545,8 +542,7 @@ export class DocumentService {
       documentNo: docNo,
       sourceDocument: orderId,
       customer: order.customer,
-      sheetFileId: fileId,
-      sheetUrl: '',
+      storageKey: fileId,
       pdfUrl,
       company,
     });

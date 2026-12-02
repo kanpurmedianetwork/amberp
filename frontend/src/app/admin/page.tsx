@@ -5,7 +5,6 @@ import {
   ShieldCheck,
   Download,
   AlertTriangle,
-  FileSpreadsheet,
   FileJson,
   FileText,
   Search,

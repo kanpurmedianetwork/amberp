@@ -954,8 +954,7 @@ export class DatabaseService {
           documentNo: docNo,
           sourceDocument: raw.sourceDocument || '',
           customer: raw.customer || '',
-          sheetFileId: '',
-          sheetUrl: '',
+          storageKey: raw.storageKey || raw.sheetFileId || '',
           pdfUrl: raw.pdfUrl || '',
           company: comp,
         };
@@ -978,8 +977,6 @@ export class DatabaseService {
     const targetCompany = entry.company || resolveCompanyEntity(entry.documentNo);
     const record: DocLogEntry = {
       ...entry,
-      sheetFileId: '',
-      sheetUrl: '',
       company: targetCompany,
     };
     await FirestoreService.syncRecord(targetCompany, 'docLogs', `${record.type}_${record.documentNo}`, record);
