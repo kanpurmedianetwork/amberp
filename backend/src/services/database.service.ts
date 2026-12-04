@@ -143,6 +143,7 @@ export class DatabaseService {
           (customer.contactPerson && customer.contactPerson.toLowerCase().includes(q)) ||
           (customer.city && customer.city.toLowerCase().includes(q)) ||
           (customer.phone && customer.phone.includes(q)) ||
+          (customer.gstin && customer.gstin.toLowerCase().includes(q)) ||
           customer.id.toLowerCase().includes(q)
         ) {
           customers.push(customer);
@@ -190,7 +191,7 @@ export class DatabaseService {
       email: data.email?.trim() || '',
       city: data.city?.trim() || '',
       state: data.state?.trim() || '',
-      gstin: data.gstin?.trim() || '',
+      gstin: data.gstin?.trim().toUpperCase() || '',
       firstActivity: today,
       latestActivity: today,
       notes: data.notes?.trim() || '',
@@ -221,7 +222,7 @@ export class DatabaseService {
       email: data.email !== undefined ? data.email.trim() : existing.email,
       city: data.city !== undefined ? data.city.trim() : existing.city,
       state: data.state !== undefined ? data.state.trim() : existing.state,
-      gstin: data.gstin !== undefined ? data.gstin.trim() : existing.gstin,
+      gstin: data.gstin !== undefined ? data.gstin.trim().toUpperCase() : existing.gstin,
       notes: data.notes !== undefined ? data.notes.trim() : existing.notes,
       latestActivity: new Date().toISOString().split('T')[0],
       company: targetComp,

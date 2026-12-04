@@ -46,6 +46,7 @@ export interface Customer {
   email?: string;
   city?: string;
   state?: string;
+  gstin?: string;
   firstActivity?: string;
   latestActivity?: string;
   notes?: string;

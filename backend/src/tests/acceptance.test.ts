@@ -203,12 +203,25 @@ async function runAcceptanceTests() {
     FirestoreService.deleteRecord('AMBICA_ENGINEERS', 'docLogs', diffIpBlocked.approval.id).catch(() => {}),
   ]);
 
-  // Test 8: Admin-Only Record Deletion & Non-Admin RBAC Rejection
-  console.log('\n[TEST 8] Testing Admin-Only Record Deletion:');
+  // Test 8: Admin-Only Record Deletion & Customer GSTIN Editing
+  console.log('\n[TEST 8] Testing Customer GSTIN Edit & Admin-Only Record Deletion:');
   const tempCust = await DatabaseService.saveCustomer({
     name: '__TEST_DELETE_CUSTOMER__',
+    gstin: '09aaacb1234f1z5',
     company: 'AMBICA_ENGINEERS',
   });
+  if (tempCust.gstin !== '09AAACB1234F1Z5') {
+    throw new Error(`FAILED: GSTIN was not normalized to uppercase: ${tempCust.gstin}`);
+  }
+  const updatedTempCust = await DatabaseService.updateCustomer(
+    tempCust.id,
+    { gstin: '07aabcu9603r1zm' },
+    'AMBICA_ENGINEERS'
+  );
+  if (updatedTempCust.gstin !== '07AABCU9603R1ZM') {
+    throw new Error(`FAILED: Updated GSTIN mismatch: ${updatedTempCust.gstin}`);
+  }
+  console.log(`  ✓ Customer ${tempCust.id} GSTIN created & updated to ${updatedTempCust.gstin}`);
 
   const nonAdminRes = createMockRes();
   let nonAdminNextCalled = false;

@@ -339,10 +339,12 @@ export class DocumentService {
 
     // 1. Generate High-Fidelity HTML & PDF
     const logoDataUrl = this.getLogoBase64();
+    const customerRecord = await DatabaseService.getCustomerById(enquiry.customer, company).catch(() => null);
     const htmlContent = this.generateQuotationHtml({
       docNo,
       date: todayDateStr,
       customer: enquiry.customer,
+      customerGstin: customerRecord?.gstin || '',
       city: enquiry.city || '',
       state: enquiry.state || '',
       contactPerson: enquiry.contactPerson || '',
@@ -475,12 +477,14 @@ export class DocumentService {
 
     // 1. Generate High-Fidelity HTML & PDF
     const logoDataUrl = this.getLogoBase64();
+    const customerRecord = await DatabaseService.getCustomerById(order.customer, company).catch(() => null);
     const htmlContent = this.generatePIHtml({
       docNo,
       date: todayDateStr,
       purchaseOrder: order.reference || 'Verbal',
       orderDate: order.date || todayDateStr,
       customer: order.customer,
+      customerGstin: customerRecord?.gstin || '',
       city: order.city || '',
       state: order.state || '',
       contactPerson: order.contactPerson || '',
@@ -564,12 +568,16 @@ export class DocumentService {
     const qtn = quotations.find((q) => q.id.toLowerCase() === docNo.toLowerCase());
     if (!qtn) return null;
 
-    const calc = await this.enrichItemsWithCalculations(qtn.items || [], company);
+    const [calc, customerRecord] = await Promise.all([
+      this.enrichItemsWithCalculations(qtn.items || [], company),
+      DatabaseService.getCustomerById(qtn.customer, company).catch(() => null),
+    ]);
     const logoDataUrl = this.getLogoBase64();
     return this.generateQuotationHtml({
       docNo: qtn.id,
       date: qtn.date,
       customer: qtn.customer,
+      customerGstin: customerRecord?.gstin || '',
       city: qtn.city || '',
       state: qtn.state || '',
       contactPerson: qtn.contactPerson || '',
@@ -591,7 +599,10 @@ export class DocumentService {
     const pi = pis.find((p) => p.id.toLowerCase() === docNo.toLowerCase());
     if (!pi) return null;
 
-    const calc = await this.enrichItemsWithCalculations(pi.items || [], company);
+    const [calc, customerRecord] = await Promise.all([
+      this.enrichItemsWithCalculations(pi.items || [], company),
+      DatabaseService.getCustomerById(pi.customer, company).catch(() => null),
+    ]);
     const logoDataUrl = this.getLogoBase64();
     return this.generatePIHtml({
       docNo: pi.id,
@@ -599,6 +610,7 @@ export class DocumentService {
       purchaseOrder: pi.purchaseOrder || 'Verbal',
       orderDate: pi.orderDate || pi.date,
       customer: pi.customer,
+      customerGstin: customerRecord?.gstin || '',
       city: pi.city || '',
       state: pi.state || '',
       contactPerson: pi.contactPerson || '',
@@ -620,6 +632,7 @@ export class DocumentService {
     docNo: string;
     date: string;
     customer: string;
+    customerGstin?: string;
     city: string;
     state: string;
     contactPerson: string;
@@ -749,6 +762,7 @@ export class DocumentService {
         <div class="section-title">Buyer</div>
         <div style="font-weight: 700; font-size: 12px; color: #0f172a;">${data.customer}</div>
         <div>${data.city ? data.city + ', ' : ''}${data.state || ''}</div>
+        ${data.customerGstin ? `<div style="margin-top: 2px;"><span class="label">GSTIN:</span> <span class="val" style="font-family: monospace;">${data.customerGstin}</span></div>` : ''}
         <div style="margin-top: 4px;"><span class="label">Kind Attn:</span> <span class="val">${data.contactPerson || '-'}</span> &nbsp;|&nbsp; <span class="label">Mob:</span> <span class="val">${data.phone || '-'}</span></div>
         <div><span class="label">Email:</span> <span class="val">${data.email || '-'}</span></div>
       </td>
@@ -842,6 +856,7 @@ export class DocumentService {
     purchaseOrder: string;
     orderDate: string;
     customer: string;
+    customerGstin?: string;
     city: string;
     state: string;
     contactPerson: string;
@@ -973,6 +988,7 @@ export class DocumentService {
         <div class="section-title">Buyer</div>
         <div style="font-weight: 700; font-size: 12px; color: #0f172a;">${data.customer}</div>
         <div>${data.city ? data.city + ', ' : ''}${data.state || ''}</div>
+        ${data.customerGstin ? `<div style="margin-top: 2px;"><span class="label">GSTIN:</span> <span class="val" style="font-family: monospace;">${data.customerGstin}</span></div>` : ''}
         <div style="margin-top: 4px;"><span class="label">Kind Attn:</span> <span class="val">${data.contactPerson || '-'}</span> &nbsp;|&nbsp; <span class="label">Mob:</span> <span class="val">${data.phone || '-'}</span></div>
         <div><span class="label">Email:</span> <span class="val">${data.email || '-'}</span></div>
       </td>
