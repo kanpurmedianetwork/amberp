@@ -58,7 +58,7 @@ export function CompanyTabs({ selected, selectedCompany, onChange, counts }: Com
     : allTabs.filter((t) => t.id === 'AMBICA_ENGINEERS');
 
   return (
-    <div className="flex items-center gap-1.5 p-1 bg-slate-100 border border-slate-200 rounded-lg text-xs font-medium">
+    <div className="flex flex-wrap items-center gap-1.5 p-1 bg-slate-100 border border-slate-200 rounded-lg text-xs font-medium">
       {tabs.map((tab) => {
         const isSelected = currentSelected === tab.id;
         const Icon = tab.icon;

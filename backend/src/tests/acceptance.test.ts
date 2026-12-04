@@ -3,6 +3,7 @@ import { AuthService } from '../services/auth.service';
 import { DatabaseService } from '../services/database.service';
 import { FirestoreService } from '../services/firestore.service';
 import { SequenceService } from '../services/sequence.service';
+import { IpApprovalService } from '../services/ip-approval.service';
 import { canUserAccessCompany, getReadCompanyScope, getWriteCompanyEntity } from '../middleware/auth.middleware';
 
 function createMockRes() {
@@ -148,6 +149,53 @@ async function runAcceptanceTests() {
   }
   console.log(`  ✓ AE sequences: ${q1}, ${q2}, ${q3}`);
   console.log(`  ✓ AP sequences: ${ap1}, ${ap2}`);
+
+  // Test 7: New-IP Login Approval Workflow
+  console.log('\n[TEST 7] Testing New-IP Login Approval Workflow:');
+  const syntheticStaff = {
+    email: 'test-ip-guard@ambicaengineers.in',
+    name: 'IP Guard Test User',
+    role: 'SALES' as const,
+    allowedCompanies: ['AMBICA_ENGINEERS' as const],
+  };
+  const firstIpRes = await IpApprovalService.evaluateLoginIp(syntheticStaff, '10.10.10.1', 'TestAgent');
+  if (!firstIpRes.allowed) {
+    throw new Error('FAILED: Initial baseline IP was unexpectedly blocked!');
+  }
+
+  const diffIpBlocked = await IpApprovalService.evaluateLoginIp(syntheticStaff, '203.0.113.55', 'MobileSafari');
+  if (diffIpBlocked.allowed || diffIpBlocked.approval.status !== 'PENDING') {
+    throw new Error('FAILED: Different IP login was not flagged PENDING for Admin approval!');
+  }
+  console.log(`  ✓ Blocked different IP ${diffIpBlocked.approval.requestedIp} -> status=${diffIpBlocked.approval.status}`);
+
+  const resolvedApproval = await IpApprovalService.resolveApproval(
+    diffIpBlocked.approval.id,
+    'APPROVED',
+    'mohit@ambicaengineers.in'
+  );
+  if (resolvedApproval.status !== 'APPROVED') {
+    throw new Error('FAILED: Admin approval did not resolve to APPROVED!');
+  }
+
+  const afterApproval = await IpApprovalService.evaluateLoginIp(syntheticStaff, '203.0.113.55', 'MobileSafari');
+  if (!afterApproval.allowed) {
+    throw new Error('FAILED: Approved IP remained blocked after Admin approval!');
+  }
+  console.log(`  ✓ Admin approved IP -> login from ${afterApproval.normalizedIp} now permitted`);
+
+  await IpApprovalService.revokeTrustedIp(syntheticStaff.email, '203.0.113.55', 'mohit@ambicaengineers.in');
+  const trustedAfterRevoke = await IpApprovalService.isIpTrustedForRequest(syntheticStaff, '203.0.113.55');
+  if (trustedAfterRevoke) {
+    throw new Error('FAILED: Revoked IP remained trusted!');
+  }
+  console.log('  ✓ Revoked IP immediately rejected on subsequent requests');
+
+  // Cleanup synthetic test docs from docLogs
+  await Promise.all([
+    FirestoreService.deleteRecord('AMBICA_ENGINEERS', 'docLogs', 'TRUSTEDIP-test_ip_guard_ambicaengineers_in').catch(() => {}),
+    FirestoreService.deleteRecord('AMBICA_ENGINEERS', 'docLogs', diffIpBlocked.approval.id).catch(() => {}),
+  ]);
 
   console.log('\n================================================================');
   console.log(' ALL HARDENED ACCESS & DUAL-DB CHECKS PASSED!');

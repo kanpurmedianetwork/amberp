@@ -129,7 +129,7 @@ function QuotationsContent() {
         subtitle="Produce high-fidelity HTML & PDF quotations stored in dedicated company Cloud Firestore databases"
       />
 
-      <main className="p-6 space-y-6 max-w-7xl">
+      <main className="p-3 sm:p-6 space-y-5 sm:space-y-6 max-w-7xl">
         {/* Company Partitioning Tabs */}
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <CompanyTabs

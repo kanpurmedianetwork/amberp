@@ -7,6 +7,7 @@ import {
 } from '../middleware/auth.middleware';
 import { DatabaseService } from '../services/database.service';
 import { AuditService } from '../services/audit.service';
+import { IpApprovalService } from '../services/ip-approval.service';
 import { CompanyEntity } from '../types';
 
 export const adminRouter = Router();
@@ -272,5 +273,57 @@ adminRouter.get('/audit/stats', async (req: AuthenticatedRequest, res: Response)
     res.json({ stats });
   } catch (err: any) {
     res.status(500).json({ error: err.message || 'Failed to fetch audit stats.' });
+  }
+});
+
+// ==========================================
+// 5. LOGIN IP APPROVAL WORKFLOW (ADMIN ONLY)
+// ==========================================
+adminRouter.get('/ip-approvals', async (_req: AuthenticatedRequest, res: Response) => {
+  try {
+    const data = await IpApprovalService.listApprovals();
+    res.json(data);
+  } catch (err: any) {
+    res.status(500).json({ error: err.message || 'Failed to fetch IP approval requests.' });
+  }
+});
+
+adminRouter.post('/ip-approvals/:id/decision', async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const id = decodeURIComponent(req.params.id);
+    const decision = String(req.body?.decision || '').toUpperCase();
+    if (decision !== 'APPROVED' && decision !== 'REJECTED') {
+      return res.status(400).json({ error: 'Decision must be APPROVED or REJECTED.' });
+    }
+    const updated = await IpApprovalService.resolveApproval(
+      id,
+      decision as 'APPROVED' | 'REJECTED',
+      req.user!.email
+    );
+    res.json({
+      approval: updated,
+      message:
+        decision === 'APPROVED'
+          ? `Approved IP ${updated.requestedIp} for ${updated.email}.`
+          : `Rejected IP ${updated.requestedIp} for ${updated.email}.`,
+    });
+  } catch (err: any) {
+    res.status(400).json({ error: err.message || 'Failed to resolve IP approval.' });
+  }
+});
+
+adminRouter.post('/trusted-ips/revoke', async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const { email, ip } = req.body || {};
+    if (!email || !ip) {
+      return res.status(400).json({ error: 'Both email and ip are required.' });
+    }
+    const updated = await IpApprovalService.revokeTrustedIp(email, ip, req.user!.email);
+    res.json({
+      trustedRecord: updated,
+      message: `Revoked IP ${ip} for ${email}.`,
+    });
+  } catch (err: any) {
+    res.status(400).json({ error: err.message || 'Failed to revoke trusted IP.' });
   }
 });

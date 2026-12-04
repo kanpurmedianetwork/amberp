@@ -939,7 +939,15 @@ export class DatabaseService {
     for (const comp of companies) {
       const records = await FirestoreService.getRecords(comp, 'docLogs');
       for (const [docId, raw] of Object.entries(records)) {
-        if (!raw || raw.auditType || docId.startsWith('LOG-') || docId.startsWith('EXP-') || docId.startsWith('EDT-')) {
+        if (
+          !raw ||
+          raw.auditType ||
+          docId.startsWith('LOG-') ||
+          docId.startsWith('EXP-') ||
+          docId.startsWith('EDT-') ||
+          docId.startsWith('IPREQ-') ||
+          docId.startsWith('TRUSTEDIP-')
+        ) {
           continue;
         }
         const docNo = raw.documentNo || '';

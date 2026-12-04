@@ -8,24 +8,31 @@ import {
   FileJson,
   FileText,
   Search,
-  Filter,
   RefreshCw,
   Globe,
   Clock,
-  ArrowRight,
   Lock,
   User,
-  Users,
   CheckCircle,
-  Eye,
   Activity,
-  Layers,
+  ShieldAlert,
+  XCircle,
+  Trash2,
 } from 'lucide-react';
 import { Header } from '../../components/layout/Header';
 import { CompanyTabs } from '../../components/common/CompanyTabs';
 import { useAuth } from '../../lib/auth-context';
 import { useCompany } from '../../lib/company-context';
-import { ExportLogEntry, LoginLogEntry, EditLogEntry, AuditStats, CompanyEntity } from '../../types';
+import { apiRequest } from '../../lib/api';
+import {
+  ExportLogEntry,
+  LoginLogEntry,
+  EditLogEntry,
+  AuditStats,
+  CompanyEntity,
+  IpApprovalRequest,
+  TrustedIpRecord,
+} from '../../types';
 
 const API_BASE = process.env.NEXT_PUBLIC_API_URL || '/api';
 
@@ -35,11 +42,16 @@ export default function AdminAuditPage() {
   const isAdmin = user?.role === 'ADMIN';
 
   const [selectedCompany, setSelectedCompany] = useState<CompanyEntity | 'ALL'>(activeCompany);
-  const [activeTab, setActiveTab] = useState<'export' | 'exportHistory' | 'logins' | 'edits'>('export');
+  const [activeTab, setActiveTab] = useState<'export' | 'exportHistory' | 'logins' | 'edits' | 'ipApprovals'>('export');
   const [stats, setStats] = useState<AuditStats | null>(null);
   const [exportLogs, setExportLogs] = useState<ExportLogEntry[]>([]);
   const [loginLogs, setLoginLogs] = useState<LoginLogEntry[]>([]);
   const [editLogs, setEditLogs] = useState<EditLogEntry[]>([]);
+  const [ipApprovals, setIpApprovals] = useState<IpApprovalRequest[]>([]);
+  const [trustedIps, setTrustedIps] = useState<TrustedIpRecord[]>([]);
+  const [pendingIpCount, setPendingIpCount] = useState(0);
+  const [actionBusyId, setActionBusyId] = useState<string | null>(null);
+  const [approvalNotice, setApprovalNotice] = useState('');
 
   const [loading, setLoading] = useState(true);
   const [downloading, setDownloading] = useState<string | null>(null);
@@ -65,11 +77,12 @@ export default function AdminAuditPage() {
       }
 
       const compParam = selectedCompany !== 'ALL' ? `?company=${selectedCompany}` : '';
-      const [statsRes, exportsRes, loginsRes, editsRes] = await Promise.all([
+      const [statsRes, exportsRes, loginsRes, editsRes, approvalsRes] = await Promise.all([
         fetch(`${API_BASE}/admin/audit/stats${compParam}`, { headers }),
         fetch(`${API_BASE}/admin/audit/exports${compParam}`, { headers }),
         fetch(`${API_BASE}/admin/audit/logins${compParam}`, { headers }),
         fetch(`${API_BASE}/admin/audit/edits${compParam}`, { headers }),
+        fetch(`${API_BASE}/admin/ip-approvals`, { headers }),
       ]);
 
       if (statsRes.ok) {
@@ -88,6 +101,12 @@ export default function AdminAuditPage() {
         const data = await editsRes.json();
         setEditLogs(data.logs || []);
       }
+      if (approvalsRes.ok) {
+        const data = await approvalsRes.json();
+        setIpApprovals(data.approvals || []);
+        setTrustedIps(data.trustedIps || []);
+        setPendingIpCount(data.pendingCount || 0);
+      }
     } catch (err) {
       console.warn('Failed to load audit data:', err);
     } finally {
@@ -100,6 +119,40 @@ export default function AdminAuditPage() {
       fetchAuditData();
     }
   }, [isAdmin, token, selectedCompany]);
+
+  const handleApprovalDecision = async (id: string, decision: 'APPROVED' | 'REJECTED') => {
+    setActionBusyId(id);
+    setApprovalNotice('');
+    try {
+      const res = await apiRequest<{ message: string }>(`/admin/ip-approvals/${encodeURIComponent(id)}/decision`, {
+        method: 'POST',
+        body: JSON.stringify({ decision }),
+      });
+      setApprovalNotice(res.message);
+      await fetchAuditData();
+    } catch (err: any) {
+      alert(err.message || 'Failed to resolve IP approval.');
+    } finally {
+      setActionBusyId(null);
+    }
+  };
+
+  const handleRevokeIp = async (email: string, ip: string) => {
+    setActionBusyId(`${email}:${ip}`);
+    setApprovalNotice('');
+    try {
+      const res = await apiRequest<{ message: string }>('/admin/trusted-ips/revoke', {
+        method: 'POST',
+        body: JSON.stringify({ email, ip }),
+      });
+      setApprovalNotice(res.message);
+      await fetchAuditData();
+    } catch (err: any) {
+      alert(err.message || 'Failed to revoke IP.');
+    } finally {
+      setActionBusyId(null);
+    }
+  };
 
   const handleDownload = async (url: string, defaultFilename: string, typeKey: string) => {
     setDownloading(typeKey);
@@ -223,7 +276,33 @@ export default function AdminAuditPage() {
         subtitle="Download entire ERP database, review export history, monitor login IP changes, and audit all data edits"
       />
 
-      <main className="p-6 space-y-6 max-w-7xl">
+      <main className="p-3 sm:p-6 space-y-5 sm:space-y-6 max-w-7xl">
+        {/* Pending IP Approval Alert Banner */}
+        {pendingIpCount > 0 && (
+          <div className="bg-red-50 border border-red-200 rounded-lg p-3.5 sm:p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="flex items-start sm:items-center gap-3">
+              <div className="w-9 h-9 rounded-lg bg-red-100 text-red-700 flex items-center justify-center flex-shrink-0">
+                <ShieldAlert className="w-5 h-5" />
+              </div>
+              <div>
+                <div className="text-xs font-bold text-red-900">
+                  {pendingIpCount} Pending Login IP Approval{pendingIpCount > 1 ? 's' : ''} Waiting
+                </div>
+                <p className="text-[11px] text-red-700">
+                  Staff member(s) signed in from an unrecognized IP address and are blocked until you approve.
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => setActiveTab('ipApprovals')}
+              className="px-3.5 py-2 bg-red-600 hover:bg-red-700 text-white rounded-md text-xs font-bold shadow-sm whitespace-nowrap"
+            >
+              Review IP Requests ({pendingIpCount})
+            </button>
+          </div>
+        )}
+
         {/* Company Partitioning Tabs */}
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <CompanyTabs
@@ -298,10 +377,27 @@ export default function AdminAuditPage() {
         </div>
 
         {/* Navigation Tabs */}
-        <div className="flex items-center gap-2 border-b border-slate-200 bg-white px-4 pt-2 rounded-t-lg shadow-sm">
+        <div className="flex items-center gap-2 border-b border-slate-200 bg-white px-3 sm:px-4 pt-2 rounded-t-lg shadow-sm overflow-x-auto whitespace-nowrap">
+          <button
+            onClick={() => setActiveTab('ipApprovals')}
+            className={`pb-3 px-3 text-xs font-bold border-b-2 transition-colors flex items-center gap-2 flex-shrink-0 ${
+              activeTab === 'ipApprovals'
+                ? isPanels ? 'border-indigo-600 text-indigo-600' : 'border-orange-600 text-orange-600'
+                : 'border-transparent text-slate-600 hover:text-slate-900'
+            }`}
+          >
+            <ShieldAlert className="w-4 h-4" />
+            <span>Login IP Approvals</span>
+            {pendingIpCount > 0 && (
+              <span className="bg-red-600 text-white text-[10px] px-1.5 py-0.2 rounded-full font-black animate-pulse">
+                {pendingIpCount}
+              </span>
+            )}
+          </button>
+
           <button
             onClick={() => setActiveTab('export')}
-            className={`pb-3 px-3 text-xs font-bold border-b-2 transition-colors flex items-center gap-2 ${
+            className={`pb-3 px-3 text-xs font-bold border-b-2 transition-colors flex items-center gap-2 flex-shrink-0 ${
               activeTab === 'export'
                 ? isPanels ? 'border-indigo-600 text-indigo-600' : 'border-orange-600 text-orange-600'
                 : 'border-transparent text-slate-600 hover:text-slate-900'
@@ -313,7 +409,7 @@ export default function AdminAuditPage() {
 
           <button
             onClick={() => setActiveTab('exportHistory')}
-            className={`pb-3 px-3 text-xs font-bold border-b-2 transition-colors flex items-center gap-2 ${
+            className={`pb-3 px-3 text-xs font-bold border-b-2 transition-colors flex items-center gap-2 flex-shrink-0 ${
               activeTab === 'exportHistory'
                 ? isPanels ? 'border-indigo-600 text-indigo-600' : 'border-orange-600 text-orange-600'
                 : 'border-transparent text-slate-600 hover:text-slate-900'
@@ -325,7 +421,7 @@ export default function AdminAuditPage() {
 
           <button
             onClick={() => setActiveTab('logins')}
-            className={`pb-3 px-3 text-xs font-bold border-b-2 transition-colors flex items-center gap-2 ${
+            className={`pb-3 px-3 text-xs font-bold border-b-2 transition-colors flex items-center gap-2 flex-shrink-0 ${
               activeTab === 'logins'
                 ? isPanels ? 'border-indigo-600 text-indigo-600' : 'border-orange-600 text-orange-600'
                 : 'border-transparent text-slate-600 hover:text-slate-900'
@@ -342,7 +438,7 @@ export default function AdminAuditPage() {
 
           <button
             onClick={() => setActiveTab('edits')}
-            className={`pb-3 px-3 text-xs font-bold border-b-2 transition-colors flex items-center gap-2 ${
+            className={`pb-3 px-3 text-xs font-bold border-b-2 transition-colors flex items-center gap-2 flex-shrink-0 ${
               activeTab === 'edits'
                 ? isPanels ? 'border-indigo-600 text-indigo-600' : 'border-orange-600 text-orange-600'
                 : 'border-transparent text-slate-600 hover:text-slate-900'
@@ -352,7 +448,7 @@ export default function AdminAuditPage() {
             <span>Edits via IP Audit ({editLogs.length})</span>
           </button>
 
-          <div className="ml-auto pb-2">
+          <div className="ml-auto pb-2 pl-2 flex-shrink-0">
             <button
               onClick={fetchAuditData}
               disabled={loading}
@@ -363,6 +459,190 @@ export default function AdminAuditPage() {
             </button>
           </div>
         </div>
+
+        {/* TAB 0: LOGIN IP APPROVALS & TRUSTED IP MANAGER */}
+        {activeTab === 'ipApprovals' && (
+          <div className="space-y-6">
+            {approvalNotice && (
+              <div className="p-3 bg-emerald-50 border border-emerald-200 rounded-lg text-xs text-emerald-800 flex items-center gap-2">
+                <CheckCircle className="w-4 h-4 text-emerald-600 flex-shrink-0" />
+                <span>{approvalNotice}</span>
+              </div>
+            )}
+
+            <div className="bg-white rounded-lg border border-slate-200 shadow-sm overflow-hidden p-4 space-y-4">
+              <div className="border-b border-slate-100 pb-3">
+                <h3 className="text-xs font-bold text-slate-900 uppercase tracking-wider">
+                  New IP Login Approval Queue
+                </h3>
+                <p className="text-[11px] text-slate-500">
+                  Staff members signing in from a different IP address wait here until approved or rejected by Mohit (Admin).
+                </p>
+              </div>
+
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-xs">
+                  <thead className="bg-slate-100 text-slate-700 font-bold border-b border-slate-200 uppercase text-[10px] tracking-wider">
+                    <tr>
+                      <th className="px-4 py-3">Requested At</th>
+                      <th className="px-4 py-3">Employee</th>
+                      <th className="px-4 py-3">New / Requested IP</th>
+                      <th className="px-4 py-3">Known IP(s)</th>
+                      <th className="px-4 py-3">Status</th>
+                      <th className="px-4 py-3 text-right">Admin Action</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {ipApprovals.length === 0 ? (
+                      <tr>
+                        <td colSpan={6} className="px-4 py-8 text-center text-slate-400 text-xs">
+                          No new-IP login approval requests recorded yet.
+                        </td>
+                      </tr>
+                    ) : (
+                      ipApprovals.map((reqItem) => (
+                        <tr key={reqItem.id} className="hover:bg-slate-50 transition-colors">
+                          <td className="px-4 py-3 whitespace-nowrap text-slate-600 font-mono text-[11px]">
+                            {new Date(reqItem.requestedAt).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' })}
+                          </td>
+                          <td className="px-4 py-3 whitespace-nowrap">
+                            <div className="font-bold text-slate-900">{reqItem.userName}</div>
+                            <div className="text-[10px] text-slate-500">
+                              {reqItem.email} ({reqItem.userRole})
+                            </div>
+                          </td>
+                          <td className="px-4 py-3 whitespace-nowrap">
+                            <span className="font-mono text-[11px] font-bold text-amber-900 bg-amber-50 px-2 py-0.5 rounded border border-amber-200">
+                              {reqItem.requestedIp}
+                            </span>
+                          </td>
+                          <td className="px-4 py-3 font-mono text-[11px] text-slate-600">
+                            {reqItem.knownIps?.length ? reqItem.knownIps.join(', ') : '-'}
+                          </td>
+                          <td className="px-4 py-3 whitespace-nowrap">
+                            <span
+                              className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase border ${
+                                reqItem.status === 'PENDING'
+                                  ? 'bg-amber-100 text-amber-800 border-amber-300'
+                                  : reqItem.status === 'APPROVED'
+                                  ? 'bg-emerald-100 text-emerald-800 border-emerald-300'
+                                  : 'bg-red-100 text-red-800 border-red-300'
+                              }`}
+                            >
+                              {reqItem.status}
+                            </span>
+                          </td>
+                          <td className="px-4 py-3 whitespace-nowrap text-right space-x-2">
+                            {reqItem.status !== 'APPROVED' && (
+                              <button
+                                type="button"
+                                disabled={actionBusyId === reqItem.id}
+                                onClick={() => handleApprovalDecision(reqItem.id, 'APPROVED')}
+                                className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white text-[11px] font-bold"
+                              >
+                                <CheckCircle className="w-3.5 h-3.5" />
+                                <span>Approve</span>
+                              </button>
+                            )}
+                            {reqItem.status !== 'REJECTED' && (
+                              <button
+                                type="button"
+                                disabled={actionBusyId === reqItem.id}
+                                onClick={() => handleApprovalDecision(reqItem.id, 'REJECTED')}
+                                className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-red-600 hover:bg-red-700 disabled:opacity-50 text-white text-[11px] font-bold"
+                              >
+                                <XCircle className="w-3.5 h-3.5" />
+                                <span>Reject</span>
+                              </button>
+                            )}
+                          </td>
+                        </tr>
+                      ))
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
+            {/* Approved / Trusted IPs per Employee */}
+            <div className="bg-white rounded-lg border border-slate-200 shadow-sm overflow-hidden p-4 space-y-4">
+              <div className="border-b border-slate-100 pb-3">
+                <h3 className="text-xs font-bold text-slate-900 uppercase tracking-wider">
+                  Trusted IP Directory per Employee
+                </h3>
+                <p className="text-[11px] text-slate-500">
+                  Revoking an IP immediately blocks active sessions from that network address until re-approved.
+                </p>
+              </div>
+
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-xs">
+                  <thead className="bg-slate-100 text-slate-700 font-bold border-b border-slate-200 uppercase text-[10px] tracking-wider">
+                    <tr>
+                      <th className="px-4 py-3">Employee</th>
+                      <th className="px-4 py-3">Role</th>
+                      <th className="px-4 py-3">Approved IPs</th>
+                      <th className="px-4 py-3">Last Updated</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {trustedIps.length === 0 ? (
+                      <tr>
+                        <td colSpan={4} className="px-4 py-6 text-center text-slate-400 text-xs">
+                          Trusted IPs are recorded automatically as employees sign in.
+                        </td>
+                      </tr>
+                    ) : (
+                      trustedIps.map((rec) => (
+                        <tr key={rec.id} className="hover:bg-slate-50">
+                          <td className="px-4 py-3 whitespace-nowrap">
+                            <div className="font-bold text-slate-900">{rec.userName}</div>
+                            <div className="text-[10px] text-slate-500">{rec.email}</div>
+                          </td>
+                          <td className="px-4 py-3 whitespace-nowrap">
+                            <span className="font-semibold text-[10px] bg-slate-100 text-slate-700 px-2 py-0.5 rounded border border-slate-200">
+                              {rec.userRole}
+                            </span>
+                          </td>
+                          <td className="px-4 py-3">
+                            {rec.ips.length === 0 ? (
+                              <span className="text-[11px] text-red-600 font-semibold">All IPs revoked (Approval Required)</span>
+                            ) : (
+                              <div className="flex flex-wrap gap-1.5">
+                                {rec.ips.map((ip) => (
+                                  <span
+                                    key={ip}
+                                    className="inline-flex items-center gap-1.5 px-2 py-0.5 bg-slate-100 border border-slate-200 rounded font-mono text-[11px] text-slate-800"
+                                  >
+                                    <span>{ip}</span>
+                                    {rec.userRole !== 'ADMIN' && (
+                                      <button
+                                        type="button"
+                                        disabled={actionBusyId === `${rec.email}:${ip}`}
+                                        onClick={() => handleRevokeIp(rec.email, ip)}
+                                        className="text-red-500 hover:text-red-700"
+                                        title={`Revoke ${ip}`}
+                                      >
+                                        <Trash2 className="w-3 h-3" />
+                                      </button>
+                                    )}
+                                  </span>
+                                ))}
+                              </div>
+                            )}
+                          </td>
+                          <td className="px-4 py-3 whitespace-nowrap font-mono text-[11px] text-slate-500">
+                            {new Date(rec.updatedAt).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' })}
+                          </td>
+                        </tr>
+                      ))
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        )}
 
         {/* TAB 1: DOWNLOAD ALL DATA (MASTER EXPORT) */}
         {activeTab === 'export' && (

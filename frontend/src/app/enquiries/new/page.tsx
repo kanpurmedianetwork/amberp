@@ -373,7 +373,7 @@ export default function NewEnquiryPage() {
         subtitle={`Sequential Allocation: ${nextId} — ${profile.brandTitle} 2026-2027`}
       />
 
-      <main className="p-6 max-w-5xl space-y-6">
+      <main className="p-3 sm:p-6 max-w-5xl space-y-5 sm:space-y-6">
         {/* Operating Entity Selector */}
         <div className="bg-white rounded-lg border border-slate-200 p-4 shadow-sm">
           <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-2">

@@ -200,10 +200,10 @@ export function DocumentModal({
   );
 
   return (
-    <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4 z-50 overflow-y-auto">
-      <div className="bg-white rounded-xl shadow-2xl max-w-4xl w-full border border-slate-200 overflow-hidden my-6 flex flex-col max-h-[92vh]">
+    <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-2 sm:p-4 z-50 overflow-y-auto">
+      <div className="bg-white rounded-xl shadow-2xl max-w-4xl w-full border border-slate-200 overflow-hidden my-2 sm:my-6 flex flex-col max-h-[94vh]">
         {/* Modal Top Header */}
-        <div className={`px-6 py-4 border-b border-slate-200 flex items-center justify-between ${isPanels ? 'bg-indigo-50/80' : 'bg-orange-50/80'}`}>
+        <div className={`px-4 py-3 sm:px-6 sm:py-4 border-b border-slate-200 flex items-center justify-between gap-2 ${isPanels ? 'bg-indigo-50/80' : 'bg-orange-50/80'}`}>
           <div>
             <div className="flex items-center gap-2 flex-wrap">
               <span
@@ -236,7 +236,7 @@ export function DocumentModal({
         </div>
 
         {/* Respective Tabs Bar */}
-        <div className="flex items-center border-b border-slate-200 bg-slate-100/70 px-6 gap-2 text-xs font-semibold">
+        <div className="flex items-center border-b border-slate-200 bg-slate-100/70 px-3 sm:px-6 gap-1 sm:gap-2 text-xs font-semibold overflow-x-auto whitespace-nowrap">
           <button
             type="button"
             onClick={() => setActiveTab('edit')}
@@ -294,7 +294,7 @@ export function DocumentModal({
         </div>
 
         {/* Modal Body / Tab Content */}
-        <div className="p-6 overflow-y-auto flex-1 text-xs">
+        <div className="p-4 sm:p-6 overflow-y-auto flex-1 text-xs">
           {error && (
             <div className="mb-4 p-3 bg-red-50 border border-red-200 text-red-700 rounded-lg flex items-center gap-2 font-medium">
               <AlertCircle className="w-4 h-4 flex-shrink-0" />
@@ -698,7 +698,7 @@ export function DocumentModal({
                 </div>
               </div>
 
-              <div className="w-full h-[520px] rounded-lg border border-slate-200 overflow-hidden bg-white shadow-inner">
+              <div className="w-full h-[60vh] sm:h-[520px] rounded-lg border border-slate-200 overflow-hidden bg-white shadow-inner">
                 <iframe src={previewUrl} className="w-full h-full border-none" title="Document Preview" />
               </div>
             </div>

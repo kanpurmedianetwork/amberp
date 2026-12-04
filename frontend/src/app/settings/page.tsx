@@ -131,7 +131,7 @@ export default function SettingsPage() {
         }
       />
 
-      <main className="p-6 space-y-6 max-w-5xl">
+      <main className="p-3 sm:p-6 space-y-5 sm:space-y-6 max-w-5xl">
         {/* Generic Section 1: My Profile & Permissions */}
         <div className="bg-white rounded-lg border border-slate-200 shadow-sm p-6 space-y-4">
           <div className="flex items-center justify-between border-b border-slate-100 pb-3">

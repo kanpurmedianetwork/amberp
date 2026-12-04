@@ -284,3 +284,27 @@ export interface AuditStats {
   totalEdits: number;
   uniqueIps: number;
 }
+
+export interface IpApprovalRequest {
+  id: string;
+  email: string;
+  userName: string;
+  userRole: UserRole;
+  requestedIp: string;
+  knownIps: string[];
+  userAgent: string;
+  status: 'PENDING' | 'APPROVED' | 'REJECTED';
+  requestedAt: string;
+  resolvedAt?: string;
+  resolvedBy?: string;
+}
+
+export interface TrustedIpRecord {
+  id: string;
+  email: string;
+  userName: string;
+  userRole: UserRole;
+  ips: string[];
+  updatedAt: string;
+  updatedBy?: string;
+}

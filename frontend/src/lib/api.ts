@@ -2,9 +2,11 @@ const API_BASE = '/api';
 
 export class ApiError extends Error {
   status: number;
-  constructor(message: string, status: number) {
+  data?: any;
+  constructor(message: string, status: number, data?: any) {
     super(message);
     this.status = status;
+    this.data = data;
     this.name = 'ApiError';
   }
 }
@@ -54,7 +56,7 @@ export async function apiRequest<T = any>(
   const data = await response.json().catch(() => ({}));
 
   if (!response.ok) {
-    throw new ApiError(data.error || response.statusText || 'Request failed', response.status);
+    throw new ApiError(data.error || response.statusText || 'Request failed', response.status, data);
   }
 
   return data as T;

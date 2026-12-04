@@ -1,6 +1,7 @@
 import { Router, Request, Response } from 'express';
 import { AuthService } from '../services/auth.service';
 import { AuditService } from '../services/audit.service';
+import { IpApprovalService } from '../services/ip-approval.service';
 import { authMiddleware, requireRole, AuthenticatedRequest } from '../middleware/auth.middleware';
 
 export const authRouter = Router();
@@ -14,6 +15,25 @@ authRouter.post('/verify', async (req: Request, res: Response) => {
     const result = await AuthService.verifyGoogleToken(idToken);
     const ip = AuditService.getClientIp(req);
     const userAgent = req.headers['user-agent'] || 'Unknown Device';
+
+    const ipCheck = await IpApprovalService.evaluateLoginIp(result.user, ip, userAgent);
+    if (!ipCheck.allowed) {
+      AuditService.recordLogin({ user: result.user, ip, userAgent, status: 'BLOCKED' }).catch(() => {});
+      return res.status(403).json({
+        approvalRequired: true,
+        approvalId: ipCheck.approval.id,
+        status: ipCheck.approval.status,
+        email: result.user.email,
+        name: result.user.name,
+        requestedIp: ipCheck.approval.requestedIp,
+        knownIps: ipCheck.approval.knownIps,
+        error:
+          ipCheck.approval.status === 'REJECTED'
+            ? `Login from IP ${ipCheck.approval.requestedIp} was rejected by Admin (Mohit).`
+            : `New IP detected (${ipCheck.approval.requestedIp}). Waiting for Mohit (Admin) approval.`,
+      });
+    }
+
     await AuditService.recordLogin({ user: result.user, ip, userAgent, status: 'SUCCESS' });
     res.json(result);
   } catch (err: any) {

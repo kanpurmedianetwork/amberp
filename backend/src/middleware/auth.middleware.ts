@@ -1,5 +1,7 @@
 import { Request, Response, NextFunction } from 'express';
 import { AuthService } from '../services/auth.service';
+import { AuditService } from '../services/audit.service';
+import { IpApprovalService } from '../services/ip-approval.service';
 import { resolveCompanyEntity } from '../config';
 import { CompanyEntity, UserProfile, UserRole } from '../types';
 
@@ -22,6 +24,15 @@ export async function authMiddleware(req: AuthenticatedRequest, res: Response, n
 
   try {
     const user = await AuthService.verifySessionToken(token);
+    const clientIp = AuditService.getClientIp(req);
+    const ipTrusted = await IpApprovalService.isIpTrustedForRequest(user, clientIp);
+    if (!ipTrusted) {
+      return res.status(403).json({
+        approvalRequired: true,
+        requestedIp: IpApprovalService.normalizeIp(clientIp),
+        error: 'Session IP address is not approved. Please sign in and wait for Admin IP approval.',
+      });
+    }
     req.user = user;
     next();
   } catch (err: any) {
