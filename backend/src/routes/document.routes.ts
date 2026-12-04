@@ -1,18 +1,54 @@
-import { Router, Request, Response } from 'express';
+import { Router, Response } from 'express';
 import fs from 'fs';
 import path from 'path';
 import os from 'os';
 import { DatabaseService } from '../services/database.service';
 import { DocumentService } from '../services/document.service';
-import { authMiddleware, AuthenticatedRequest } from '../middleware/auth.middleware';
+import {
+  authMiddleware,
+  AuthenticatedRequest,
+  getReadCompanyScope,
+  assertCompanyAccess,
+  canUserAccessCompany,
+} from '../middleware/auth.middleware';
 
 export const documentRouter = Router();
+
+function resolveAuthorizedDocumentFile(
+  req: AuthenticatedRequest,
+  res: Response,
+  rawFilePath: string
+): string | null {
+  if (!rawFilePath || !fs.existsSync(rawFilePath)) {
+    res.status(404).json({ error: 'File not found.' });
+    return null;
+  }
+
+  const resolved = path.resolve(rawFilePath);
+  const allowedDirs = [
+    path.resolve(__dirname, '../../output'),
+    path.resolve(os.tmpdir(), 'ambica-output'),
+  ];
+  const isInsideOutputDir = allowedDirs.some((dir) => resolved.startsWith(dir + path.sep));
+  if (!isInsideOutputDir) {
+    res.status(403).json({ error: 'Access forbidden.' });
+    return null;
+  }
+
+  if (!canUserAccessCompany(req.user, 'AMBICA_PANELS') && /APIPL|ENR-AP|AMBICA_PANELS|\bAP[_-]/i.test(resolved)) {
+    res.status(403).json({ error: 'Access Denied: Your account cannot access Ambica Panels documents.' });
+    return null;
+  }
+
+  return resolved;
+}
 
 documentRouter.get('/history', authMiddleware, async (req: AuthenticatedRequest, res: Response) => {
   try {
     const search = req.query.search as string | undefined;
     const type = req.query.type as string | undefined;
-    const company = req.query.company as any;
+    const company = getReadCompanyScope(req, res, req.query.company);
+    if (!company) return;
     const entries = await DatabaseService.getDocLog(search, type, company);
     res.json({ documents: entries });
   } catch (err: any) {
@@ -20,23 +56,11 @@ documentRouter.get('/history', authMiddleware, async (req: AuthenticatedRequest,
   }
 });
 
-documentRouter.get('/download', (req: Request, res: Response) => {
+documentRouter.get('/download', authMiddleware, (req: AuthenticatedRequest, res: Response) => {
   try {
     const filePath = req.query.file as string;
-    if (!filePath || !fs.existsSync(filePath)) {
-      return res.status(404).json({ error: 'File not found.' });
-    }
-
-    const resolved = path.resolve(filePath);
-    // Security check: allow files inside app root or system tmpdir
-    const allowedDirs = [
-      path.resolve(__dirname, '../../'),
-      path.resolve(os.tmpdir()),
-    ];
-    const isAllowed = allowedDirs.some((dir) => resolved.startsWith(dir));
-    if (!isAllowed) {
-      return res.status(403).json({ error: 'Access forbidden.' });
-    }
+    const resolved = resolveAuthorizedDocumentFile(req, res, filePath);
+    if (!resolved) return;
 
     const fileName = path.basename(resolved);
     res.download(resolved, fileName);
@@ -45,39 +69,32 @@ documentRouter.get('/download', (req: Request, res: Response) => {
   }
 });
 
-// Dynamic View / Print Route
-documentRouter.get('/view', async (req: Request, res: Response) => {
+// Dynamic View / Print Route (Authenticated & Company-Scoped)
+documentRouter.get('/view', authMiddleware, async (req: AuthenticatedRequest, res: Response) => {
   try {
     const type = ((req.query.type as string) || '').toLowerCase();
     const id = (req.query.id as string) || '';
     const filePath = (req.query.file as string) || '';
 
-    if (type === 'quotation' && id) {
-      const html = await DocumentService.getQuotationHtmlById(id);
-      if (!html) return res.status(404).send('Quotation not found.');
-      res.setHeader('Content-Type', 'text/html; charset=utf-8');
-      return res.send(html);
-    }
-
-    if (type === 'pi' && id) {
-      const html = await DocumentService.getPIHtmlById(id);
-      if (!html) return res.status(404).send('Proforma Invoice not found.');
-      res.setHeader('Content-Type', 'text/html; charset=utf-8');
-      return res.send(html);
-    }
-
-    if (filePath && fs.existsSync(filePath)) {
-      const resolved = path.resolve(filePath);
-      const allowedDirs = [
-        path.resolve(__dirname, '../../'),
-        path.resolve(os.tmpdir()),
-      ];
-      const isAllowed = allowedDirs.some((dir) => resolved.startsWith(dir));
-      if (isAllowed) {
-        const content = fs.readFileSync(resolved, 'utf-8');
-        res.setHeader('Content-Type', 'text/html; charset=utf-8');
-        return res.send(content);
+    if ((type === 'quotation' || type === 'pi') && id) {
+      if (!assertCompanyAccess(req, res, id)) return;
+      const html =
+        type === 'quotation'
+          ? await DocumentService.getQuotationHtmlById(id)
+          : await DocumentService.getPIHtmlById(id);
+      if (!html) {
+        return res.status(404).send(type === 'quotation' ? 'Quotation not found.' : 'Proforma Invoice not found.');
       }
+      res.setHeader('Content-Type', 'text/html; charset=utf-8');
+      return res.send(html);
+    }
+
+    if (filePath) {
+      const resolved = resolveAuthorizedDocumentFile(req, res, filePath);
+      if (!resolved) return;
+      const content = fs.readFileSync(resolved, 'utf-8');
+      res.setHeader('Content-Type', 'text/html; charset=utf-8');
+      return res.send(content);
     }
 
     res.status(404).send('Document not found.');

@@ -8,6 +8,7 @@ export interface AuthorizedUserConfig {
   email: string;
   name: string;
   role: UserRole;
+  allowedCompanies: CompanyEntity[];
 }
 
 const defaultAuthorizedUsers: AuthorizedUserConfig[] = [
@@ -15,28 +16,54 @@ const defaultAuthorizedUsers: AuthorizedUserConfig[] = [
     email: 'mohit@ambicaengineers.in',
     name: 'Mohit AbhayRaj Chhajer',
     role: 'ADMIN',
+    allowedCompanies: ['AMBICA_ENGINEERS', 'AMBICA_PANELS'],
   },
   {
     email: 'sales@ambicaengineers.in',
     name: 'Harpreet Singh (Sales)',
     role: 'SALES',
+    allowedCompanies: ['AMBICA_ENGINEERS'],
   },
   {
     email: 'operations@ambicaengineers.in',
-    name: 'Saurabh Agnihotri (Operations)',
+    name: 'Neha Gope (Operations)',
     role: 'OPERATIONS',
+    allowedCompanies: ['AMBICA_ENGINEERS'],
+  },
+  {
+    email: 'marketing@ambicaengineers.in',
+    name: 'Saurabh Agnihotri (Marketing)',
+    role: 'SALES',
+    allowedCompanies: ['AMBICA_ENGINEERS'],
   },
   {
     email: 'accounts@ambicaengineers.in',
     name: 'Accounts Executive',
     role: 'VIEWER',
+    allowedCompanies: ['AMBICA_ENGINEERS'],
   },
 ];
+
+function normalizeAllowedCompanies(raw: unknown): CompanyEntity[] {
+  if (!Array.isArray(raw)) return ['AMBICA_ENGINEERS'];
+  const valid = raw.filter(
+    (c): c is CompanyEntity => c === 'AMBICA_ENGINEERS' || c === 'AMBICA_PANELS'
+  );
+  return valid.length > 0 ? Array.from(new Set(valid)) : ['AMBICA_ENGINEERS'];
+}
 
 let parsedUsers: AuthorizedUserConfig[] = defaultAuthorizedUsers;
 if (process.env.AUTHORIZED_USERS_JSON) {
   try {
-    parsedUsers = JSON.parse(process.env.AUTHORIZED_USERS_JSON);
+    const rawList = JSON.parse(process.env.AUTHORIZED_USERS_JSON);
+    if (Array.isArray(rawList) && rawList.length > 0) {
+      parsedUsers = rawList.map((u: any) => ({
+        email: String(u.email || '').toLowerCase().trim(),
+        name: String(u.name || u.email || ''),
+        role: (['ADMIN', 'SALES', 'OPERATIONS', 'VIEWER'].includes(u.role) ? u.role : 'VIEWER') as UserRole,
+        allowedCompanies: normalizeAllowedCompanies(u.allowedCompanies),
+      }));
+    }
   } catch (err) {
     console.error('Failed to parse AUTHORIZED_USERS_JSON:', err);
   }

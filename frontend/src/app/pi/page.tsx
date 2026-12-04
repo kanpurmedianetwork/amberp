@@ -6,7 +6,7 @@ import { Receipt, Search, Plus, AlertCircle, CheckCircle, Printer, Edit, History
 import { Header } from '../../components/layout/Header';
 import { CompanyTabs } from '../../components/common/CompanyTabs';
 import { DocumentModal, DocumentModalTab } from '../../components/documents/DocumentModal';
-import { apiRequest } from '../../lib/api';
+import { apiRequest, getAuthenticatedDocumentUrl } from '../../lib/api';
 import { ProformaInvoice, Order, CompanyEntity } from '../../types';
 import { useAuth } from '../../lib/auth-context';
 import { useCompany } from '../../lib/company-context';
@@ -298,7 +298,9 @@ function PIContent() {
                             <span>{pi.versionHistory && pi.versionHistory.length > 0 ? `v${pi.version || 1} (${pi.versionHistory.length})` : `v${pi.version || 1}`}</span>
                           </button>
                           <a
-                            href={pi.pdfUrl || `/api/documents/view?type=pi&id=${encodeURIComponent(pi.id)}`}
+                            href={getAuthenticatedDocumentUrl(
+                              pi.pdfUrl || `/api/documents/view?type=pi&id=${encodeURIComponent(pi.id)}`
+                            )}
                             target="_blank"
                             rel="noopener noreferrer"
                             className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded text-xs font-semibold shadow-sm transition-colors border ${

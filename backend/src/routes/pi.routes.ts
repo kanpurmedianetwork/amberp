@@ -3,14 +3,21 @@ import { DatabaseService } from '../services/database.service';
 import { DocumentService } from '../services/document.service';
 import { AuditService } from '../services/audit.service';
 import { resolveCompanyEntity } from '../config';
-import { authMiddleware, requireRole, AuthenticatedRequest } from '../middleware/auth.middleware';
+import {
+  authMiddleware,
+  requireRole,
+  AuthenticatedRequest,
+  getReadCompanyScope,
+  assertCompanyAccess,
+} from '../middleware/auth.middleware';
 
 export const piRouter = Router();
 
 piRouter.get('/', authMiddleware, async (req: AuthenticatedRequest, res: Response) => {
   try {
     const search = req.query.search as string | undefined;
-    const company = req.query.company as any;
+    const company = getReadCompanyScope(req, res, req.query.company);
+    if (!company) return;
     const pis = await DatabaseService.getPIs(search, company);
     res.json({ pis });
   } catch (err: any) {
@@ -24,6 +31,7 @@ piRouter.post('/generate', authMiddleware, requireRole(['ADMIN', 'OPERATIONS']),
     if (!orderId) {
       return res.status(400).json({ error: 'Source orderId is required.' });
     }
+    if (!assertCompanyAccess(req, res, orderId)) return;
     const result = await DocumentService.generatePI(orderId);
     const ip = AuditService.getClientIp(req);
     const userAgent = req.headers['user-agent'] || 'Unknown Device';
@@ -49,6 +57,7 @@ piRouter.post('/generate', authMiddleware, requireRole(['ADMIN', 'OPERATIONS']),
 piRouter.put('/:id', authMiddleware, requireRole(['ADMIN', 'OPERATIONS', 'SALES']), async (req: AuthenticatedRequest, res: Response) => {
   try {
     const id = decodeURIComponent(req.params.id);
+    if (!assertCompanyAccess(req, res, id)) return;
     const { items, remarks, changeNote } = req.body;
     if (!items || !Array.isArray(items) || items.length === 0) {
       return res.status(400).json({ error: 'Valid items array with at least one item is required.' });
@@ -59,7 +68,7 @@ piRouter.put('/:id', authMiddleware, requireRole(['ADMIN', 'OPERATIONS', 'SALES'
     const updated = await DatabaseService.updatePI(
       id,
       { items, remarks, changeNote },
-      { name: req.user!.name, email: req.user!.email, role: req.user!.role },
+      req.user!,
       ip,
       userAgent
     );
@@ -87,6 +96,7 @@ piRouter.put('/:id', authMiddleware, requireRole(['ADMIN', 'OPERATIONS', 'SALES'
 piRouter.get('/:id/history', authMiddleware, async (req: AuthenticatedRequest, res: Response) => {
   try {
     const id = decodeURIComponent(req.params.id);
+    if (!assertCompanyAccess(req, res, id)) return;
     const pis = await DatabaseService.getPIs(undefined, resolveCompanyEntity(id));
     const pi = pis.find((p) => p.id.toLowerCase() === id.toLowerCase());
     if (!pi) {

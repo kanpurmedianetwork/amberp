@@ -1,14 +1,21 @@
 import { Router, Response } from 'express';
 import { DatabaseService } from '../services/database.service';
 import { AuditService } from '../services/audit.service';
-import { authMiddleware, requireRole, AuthenticatedRequest } from '../middleware/auth.middleware';
+import {
+  authMiddleware,
+  requireRole,
+  AuthenticatedRequest,
+  getReadCompanyScope,
+  getWriteCompanyEntity,
+} from '../middleware/auth.middleware';
 
 export const customerRouter = Router();
 
 customerRouter.get('/', authMiddleware, async (req: AuthenticatedRequest, res: Response) => {
   try {
     const q = req.query.q as string | undefined;
-    const company = req.query.company as any;
+    const company = getReadCompanyScope(req, res, req.query.company);
+    if (!company) return;
     const customers = await DatabaseService.getCustomers(q, company);
     res.json({ customers });
   } catch (err: any) {
@@ -18,7 +25,8 @@ customerRouter.get('/', authMiddleware, async (req: AuthenticatedRequest, res: R
 
 customerRouter.get('/:id', authMiddleware, async (req: AuthenticatedRequest, res: Response) => {
   try {
-    const company = req.query.company as any;
+    const company = getWriteCompanyEntity(req, res, req.query.company);
+    if (!company) return;
     const customer = await DatabaseService.getCustomerById(req.params.id, company);
     if (!customer) {
       return res.status(404).json({ error: 'Customer not found.' });
@@ -31,7 +39,9 @@ customerRouter.get('/:id', authMiddleware, async (req: AuthenticatedRequest, res
 
 customerRouter.post('/', authMiddleware, requireRole(['ADMIN', 'SALES']), async (req: AuthenticatedRequest, res: Response) => {
   try {
-    const { name, contactPerson, designation, phone, email, city, state, notes, company } = req.body;
+    const { name, contactPerson, designation, phone, email, city, state, notes } = req.body;
+    const company = getWriteCompanyEntity(req, res, req.body?.company);
+    if (!company) return;
     if (!name || !name.trim()) {
       return res.status(400).json({ error: 'Customer name is required.' });
     }
@@ -68,7 +78,8 @@ customerRouter.post('/', authMiddleware, requireRole(['ADMIN', 'SALES']), async 
 
 customerRouter.put('/:id', authMiddleware, requireRole(['ADMIN', 'SALES']), async (req: AuthenticatedRequest, res: Response) => {
   try {
-    const company = (req.body?.company || req.query.company) as any;
+    const company = getWriteCompanyEntity(req, res, req.body?.company || req.query.company);
+    if (!company) return;
     const customer = await DatabaseService.updateCustomer(req.params.id, req.body, company);
     res.json({ customer, message: 'Customer updated successfully.' });
   } catch (err: any) {

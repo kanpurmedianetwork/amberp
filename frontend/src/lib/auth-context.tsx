@@ -3,19 +3,19 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
 import {
   signInWithEmailAndPassword,
-  createUserWithEmailAndPassword,
   signOut as fbSignOut,
   onAuthStateChanged,
   User as FirebaseUser,
 } from 'firebase/auth';
 import { auth } from './firebase';
-import { UserProfile, UserRole } from '../types';
-import { apiRequest } from './api';
+import { CompanyEntity, UserProfile, UserRole } from '../types';
+import { apiRequest, ApiError } from './api';
 
 export interface EmployeeAccount {
   email: string;
   name: string;
   role: UserRole;
+  allowedCompanies: CompanyEntity[];
   description: string;
 }
 
@@ -24,37 +24,60 @@ export const PRECONFIGURED_EMPLOYEES: EmployeeAccount[] = [
     email: 'mohit@ambicaengineers.in',
     name: 'Mohit AbhayRaj Chhajer',
     role: 'ADMIN',
-    description: 'Full Access — Executive Management & Template Authority',
+    allowedCompanies: ['AMBICA_ENGINEERS', 'AMBICA_PANELS'],
+    description: 'Full Access — Executive Management (Ambica Engineers & Ambica Panels)',
   },
   {
     email: 'sales@ambicaengineers.in',
     name: 'Harpreet Singh (Sales)',
     role: 'SALES',
-    description: 'Sales Desk — Customers, Products, Enquiries & Quotations',
+    allowedCompanies: ['AMBICA_ENGINEERS'],
+    description: 'Sales Desk — Customers, Enquiries & Quotations (Ambica Engineers Only)',
   },
   {
     email: 'operations@ambicaengineers.in',
-    name: 'Saurabh Agnihotri (Operations)',
+    name: 'Neha Gope (Operations)',
     role: 'OPERATIONS',
-    description: 'Operations — Order Conversion, PI Generation & Dispatch',
+    allowedCompanies: ['AMBICA_ENGINEERS'],
+    description: 'Operations — Order Conversion & PI Generation (Ambica Engineers Only)',
+  },
+  {
+    email: 'marketing@ambicaengineers.in',
+    name: 'Saurabh Agnihotri (Marketing)',
+    role: 'SALES',
+    allowedCompanies: ['AMBICA_ENGINEERS'],
+    description: 'Marketing & Sales — Customers, Enquiries & Quotations (Ambica Engineers Only)',
   },
   {
     email: 'accounts@ambicaengineers.in',
     name: 'Accounts Executive',
     role: 'VIEWER',
-    description: 'Financial Audit & Document Archive (Read-Only)',
+    allowedCompanies: ['AMBICA_ENGINEERS'],
+    description: 'Financial Audit & Document Archive — Read-Only (Ambica Engineers Only)',
   },
 ];
+
+function resolveLocalAuthorizedProfile(email: string): UserProfile | null {
+  const norm = email.toLowerCase().trim();
+  const emp = PRECONFIGURED_EMPLOYEES.find((e) => e.email.toLowerCase() === norm);
+  if (!emp) return null;
+  return {
+    email: emp.email,
+    name: emp.name,
+    role: emp.role,
+    allowedCompanies: [...emp.allowedCompanies],
+  };
+}
 
 interface AuthContextType {
   user: UserProfile | null;
   token: string | null;
   isLoading: boolean;
-  loginAs: (email: string) => Promise<void>;
   loginWithEmailPassword: (email: string, password: string) => Promise<void>;
-  registerWithEmailPassword: (email: string, password: string, name?: string) => Promise<void>;
   loginWithGoogleToken: (idToken: string) => Promise<void>;
   logout: () => void;
+  allowedCompanies: CompanyEntity[];
+  canAccessPanels: boolean;
   canManageCustomers: boolean;
   canManageProducts: boolean;
   canCreateEnquiry: boolean;
@@ -71,54 +94,76 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [token, setToken] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(true);
 
-  const syncSessionIp = async (sToken?: string | null, activeUser?: UserProfile | null) => {
-    try {
-      const activeTok = sToken || (typeof window !== 'undefined' ? localStorage.getItem('ambica_token') : null);
-      await apiRequest('/auth/session', {
-        method: 'POST',
-        body: JSON.stringify({
-          token: activeTok,
-          email: activeUser?.email,
-          user: activeUser,
-        }),
-      });
-    } catch {}
+  const clearSession = () => {
+    fbSignOut(auth).catch(() => {});
+    setToken(null);
+    setUser(null);
+    if (typeof window !== 'undefined') {
+      localStorage.removeItem('ambica_token');
+      localStorage.removeItem('ambica_user');
+    }
   };
 
-  // Listen to Firebase Auth state
+  const establishVerifiedSession = async (idToken: string, fbEmail: string): Promise<void> => {
+    let sessionToken = idToken;
+    let verifiedProfile: UserProfile | null = null;
+
+    try {
+      const res = await apiRequest<{ token: string; user: UserProfile }>('/auth/verify', {
+        method: 'POST',
+        body: JSON.stringify({ idToken }),
+      });
+      if (res.token) sessionToken = res.token;
+      if (res.user) verifiedProfile = res.user;
+    } catch (err: any) {
+      if (err instanceof ApiError && (err.status === 401 || err.status === 403)) {
+        clearSession();
+        throw new Error(err.message || 'Account is not authorized to access Ambica ERP.');
+      }
+      verifiedProfile = resolveLocalAuthorizedProfile(fbEmail);
+      if (!verifiedProfile) {
+        clearSession();
+        throw new Error(`Unauthorized: Account ${fbEmail} is not permitted.`);
+      }
+    }
+
+    if (!verifiedProfile) {
+      clearSession();
+      throw new Error(`Unauthorized: Account ${fbEmail} is not permitted.`);
+    }
+
+    setToken(sessionToken);
+    setUser(verifiedProfile);
+    if (typeof window !== 'undefined') {
+      localStorage.setItem('ambica_token', sessionToken);
+      localStorage.setItem('ambica_user', JSON.stringify(verifiedProfile));
+    }
+
+    apiRequest('/auth/session', { method: 'POST' }).catch(() => {});
+  };
+
+  // Listen to Firebase Auth state and re-hydrate against backend /auth/me or /auth/verify
   useEffect(() => {
     let unsubscribe = () => {};
     try {
       unsubscribe = onAuthStateChanged(auth, async (fbUser: FirebaseUser | null) => {
         if (fbUser && fbUser.email) {
-          const email = fbUser.email.toLowerCase().trim();
-          const idToken = await fbUser.getIdToken();
-          let sessionToken = idToken;
           try {
-            const res = await apiRequest<{ token: string; user: UserProfile }>('/auth/verify', {
-              method: 'POST',
-              body: JSON.stringify({ idToken }),
-            });
-            if (res.token) sessionToken = res.token;
+            const idToken = await fbUser.getIdToken();
+            await establishVerifiedSession(idToken, fbUser.email);
           } catch (e) {
-            console.warn('Token verification note:', e);
+            console.warn('Auth state rejection:', e);
+          } finally {
+            setIsLoading(false);
           }
-          const emp = PRECONFIGURED_EMPLOYEES.find((e) => e.email.toLowerCase() === email);
-          const profile: UserProfile = {
-            email,
-            name: fbUser.displayName || (emp ? emp.name : email.split('@')[0]),
-            role: emp ? emp.role : 'VIEWER',
-          };
-          setUser(profile);
-          setToken(sessionToken);
-          localStorage.setItem('ambica_token', sessionToken);
-          localStorage.setItem('ambica_user', JSON.stringify(profile));
-          setIsLoading(false);
-          syncSessionIp(sessionToken, profile);
+          return;
         }
+
+        setIsLoading(false);
       });
     } catch (err) {
       console.warn('Firebase auth listener init notice:', err);
+      setIsLoading(false);
     }
 
     const savedToken = localStorage.getItem('ambica_token');
@@ -126,101 +171,42 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
     if (savedToken && savedUser) {
       try {
-        const parsed = JSON.parse(savedUser);
-        setToken(savedToken);
-        setUser(parsed);
-        syncSessionIp(savedToken, parsed);
+        const parsed = JSON.parse(savedUser) as UserProfile;
+        const resolved = resolveLocalAuthorizedProfile(parsed.email || '');
+        if (resolved) {
+          setToken(savedToken);
+          setUser({ ...resolved, ...parsed, role: resolved.role, allowedCompanies: resolved.allowedCompanies });
+          apiRequest<{ user: UserProfile }>('/auth/me')
+            .then((res) => {
+              if (res.user) {
+                setUser(res.user);
+                localStorage.setItem('ambica_user', JSON.stringify(res.user));
+              }
+            })
+            .catch((err) => {
+              if (err instanceof ApiError && (err.status === 401 || err.status === 403)) {
+                clearSession();
+              }
+            });
+        } else {
+          clearSession();
+        }
       } catch {
-        localStorage.removeItem('ambica_token');
-        localStorage.removeItem('ambica_user');
+        clearSession();
       }
-      setIsLoading(false);
-    } else {
-      setIsLoading(false);
     }
 
     return () => unsubscribe();
   }, []);
-
-  const loginAs = async (email: string) => {
-    setIsLoading(true);
-    try {
-      const res = await apiRequest<{ token: string; user: UserProfile }>('/auth/login-as', {
-        method: 'POST',
-        body: JSON.stringify({ email }),
-      });
-      setToken(res.token);
-      setUser(res.user);
-      localStorage.setItem('ambica_token', res.token);
-      localStorage.setItem('ambica_user', JSON.stringify(res.user));
-      syncSessionIp(res.token, res.user);
-    } catch (err: any) {
-      console.error('Failed to log in as:', email, err);
-      const emp = PRECONFIGURED_EMPLOYEES.find((e) => e.email === email) || PRECONFIGURED_EMPLOYEES[0];
-      const fallbackUser: UserProfile = { email: emp.email, name: emp.name, role: emp.role };
-      setUser(fallbackUser);
-      syncSessionIp(null, fallbackUser);
-    } finally {
-      setIsLoading(false);
-    }
-  };
 
   const loginWithEmailPassword = async (email: string, password: string) => {
     setIsLoading(true);
     try {
       const userCredential = await signInWithEmailAndPassword(auth, email.trim(), password);
       const fbUser = userCredential.user;
-      const idToken = await fbUser.getIdToken();
-      let sessionToken = idToken;
-      try {
-        const res = await apiRequest<{ token: string; user: UserProfile }>('/auth/verify', {
-          method: 'POST',
-          body: JSON.stringify({ idToken }),
-        });
-        if (res.token) sessionToken = res.token;
-      } catch (e) {
-        console.warn('Session verification notice:', e);
-      }
       const normEmail = (fbUser.email || email).toLowerCase().trim();
-      const emp = PRECONFIGURED_EMPLOYEES.find((e) => e.email.toLowerCase() === normEmail);
-      const profile: UserProfile = {
-        email: normEmail,
-        name: fbUser.displayName || (emp ? emp.name : normEmail.split('@')[0]),
-        role: emp ? emp.role : 'VIEWER',
-      };
-      setToken(sessionToken);
-      setUser(profile);
-      localStorage.setItem('ambica_token', sessionToken);
-      localStorage.setItem('ambica_user', JSON.stringify(profile));
-      syncSessionIp(sessionToken, profile);
-    } catch (err: any) {
-      console.error('Firebase Email/Password sign in failed:', err);
-      throw err;
-    } finally {
-      setIsLoading(false);
-    }
-  };
-
-  const registerWithEmailPassword = async (email: string, password: string, name?: string) => {
-    setIsLoading(true);
-    try {
-      const userCredential = await createUserWithEmailAndPassword(auth, email.trim(), password);
-      const fbUser = userCredential.user;
       const idToken = await fbUser.getIdToken();
-      const normEmail = (fbUser.email || email).toLowerCase().trim();
-      const emp = PRECONFIGURED_EMPLOYEES.find((e) => e.email.toLowerCase() === normEmail);
-      const profile: UserProfile = {
-        email: normEmail,
-        name: name || (emp ? emp.name : normEmail.split('@')[0]),
-        role: emp ? emp.role : 'VIEWER',
-      };
-      setToken(idToken);
-      setUser(profile);
-      localStorage.setItem('ambica_token', idToken);
-      localStorage.setItem('ambica_user', JSON.stringify(profile));
-    } catch (err: any) {
-      console.error('Firebase Email/Password registration failed:', err);
-      throw err;
+      await establishVerifiedSession(idToken, normEmail);
     } finally {
       setIsLoading(false);
     }
@@ -243,17 +229,19 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   };
 
   const logout = () => {
-    fbSignOut(auth).catch(() => {});
-    setToken(null);
-    setUser(null);
-    localStorage.removeItem('ambica_token');
-    localStorage.removeItem('ambica_user');
+    clearSession();
   };
 
   const role = user?.role || 'VIEWER';
   const isAdmin = role === 'ADMIN';
   const isSales = role === 'SALES';
   const isOperations = role === 'OPERATIONS';
+
+  const allowedCompanies: CompanyEntity[] =
+    user?.allowedCompanies && user.allowedCompanies.length > 0
+      ? user.allowedCompanies
+      : ['AMBICA_ENGINEERS'];
+  const canAccessPanels = allowedCompanies.includes('AMBICA_PANELS');
 
   const canManageCustomers = isAdmin || isSales;
   const canManageProducts = isAdmin;
@@ -268,11 +256,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         user,
         token,
         isLoading,
-        loginAs,
         loginWithEmailPassword,
-        registerWithEmailPassword,
         loginWithGoogleToken,
         logout,
+        allowedCompanies,
+        canAccessPanels,
         canManageCustomers,
         canManageProducts,
         canCreateEnquiry,

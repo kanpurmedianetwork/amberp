@@ -19,7 +19,7 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../../lib/auth-context';
 import { useCompany } from '../../lib/company-context';
-import { Building2, Layers, ArrowLeftRight } from 'lucide-react';
+import { Building2, ArrowLeftRight } from 'lucide-react';
 
 const navItems = [
   { name: 'Dashboard', href: '/', icon: LayoutDashboard },
@@ -37,7 +37,7 @@ const navItems = [
 export function Sidebar() {
   const pathname = usePathname();
   const { user, logout } = useAuth();
-  const { activeCompany, setActiveCompany, toggleCompany, companyProfile, isPanels } = useCompany();
+  const { activeCompany, setActiveCompany, toggleCompany, companyProfile, isPanels, canSwitchCompany } = useCompany();
 
   const getRoleBadgeColor = (role?: string) => {
     switch (role) {
@@ -75,46 +75,58 @@ export function Sidebar() {
         </div>
       </div>
 
-      {/* Switch Mode Box */}
-      <div className="mx-3 mt-3 p-2 bg-slate-950/80 rounded-lg border border-slate-800">
-        <div className="flex items-center justify-between text-[11px] font-semibold text-slate-400 mb-1.5 px-1">
-          <span className="flex items-center gap-1.5">
-            <Building2 className="w-3.5 h-3.5 text-slate-400" />
-            <span>Switch Entity Mode</span>
+      {/* Switch Mode Box (Multi-Company Admin) or Active Entity Indicator */}
+      {canSwitchCompany ? (
+        <div className="mx-3 mt-3 p-2 bg-slate-950/80 rounded-lg border border-slate-800">
+          <div className="flex items-center justify-between text-[11px] font-semibold text-slate-400 mb-1.5 px-1">
+            <span className="flex items-center gap-1.5">
+              <Building2 className="w-3.5 h-3.5 text-slate-400" />
+              <span>Switch Entity Mode</span>
+            </span>
+            <button
+              onClick={toggleCompany}
+              className="text-orange-400 hover:text-orange-300 flex items-center gap-1 font-mono text-[10px] transition-colors"
+              title="Toggle between Ambica Engineers and Ambica Panels"
+            >
+              <ArrowLeftRight className="w-3 h-3" /> Toggle
+            </button>
+          </div>
+          <div className="grid grid-cols-2 gap-1 bg-slate-900 p-1 rounded border border-slate-800 text-[11px]">
+            <button
+              type="button"
+              onClick={() => setActiveCompany('AMBICA_ENGINEERS')}
+              className={`py-1 px-1.5 rounded text-center font-bold transition-all ${
+                !isPanels
+                  ? 'bg-orange-600 text-white shadow-sm'
+                  : 'text-slate-400 hover:text-white hover:bg-slate-800'
+              }`}
+            >
+              Engineers
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveCompany('AMBICA_PANELS')}
+              className={`py-1 px-1.5 rounded text-center font-bold transition-all ${
+                isPanels
+                  ? 'bg-indigo-600 text-white shadow-sm'
+                  : 'text-slate-400 hover:text-white hover:bg-slate-800'
+              }`}
+            >
+              Panels
+            </button>
+          </div>
+        </div>
+      ) : (
+        <div className="mx-3 mt-3 px-3 py-2 bg-slate-950/80 rounded-lg border border-slate-800 flex items-center justify-between text-[11px]">
+          <span className="flex items-center gap-1.5 text-slate-300 font-semibold">
+            <Building2 className="w-3.5 h-3.5 text-orange-500" />
+            <span>Ambica Engineers</span>
           </span>
-          <button
-            onClick={toggleCompany}
-            className="text-orange-400 hover:text-orange-300 flex items-center gap-1 font-mono text-[10px] transition-colors"
-            title="Toggle between Ambica Engineers and Ambica Panels"
-          >
-            <ArrowLeftRight className="w-3 h-3" /> Toggle
-          </button>
+          <span className="px-1.5 py-0.5 rounded bg-orange-600/20 text-orange-400 border border-orange-500/30 text-[9px] font-bold uppercase">
+            Scoped
+          </span>
         </div>
-        <div className="grid grid-cols-2 gap-1 bg-slate-900 p-1 rounded border border-slate-800 text-[11px]">
-          <button
-            type="button"
-            onClick={() => setActiveCompany('AMBICA_ENGINEERS')}
-            className={`py-1 px-1.5 rounded text-center font-bold transition-all ${
-              !isPanels
-                ? 'bg-orange-600 text-white shadow-sm'
-                : 'text-slate-400 hover:text-white hover:bg-slate-800'
-            }`}
-          >
-            Engineers
-          </button>
-          <button
-            type="button"
-            onClick={() => setActiveCompany('AMBICA_PANELS')}
-            className={`py-1 px-1.5 rounded text-center font-bold transition-all ${
-              isPanels
-                ? 'bg-indigo-600 text-white shadow-sm'
-                : 'text-slate-400 hover:text-white hover:bg-slate-800'
-            }`}
-          >
-            Panels
-          </button>
-        </div>
-      </div>
+      )}
 
       {/* Navigation */}
       <nav className="flex-1 p-3 space-y-1 overflow-y-auto">

@@ -2,7 +2,8 @@
 
 import React from 'react';
 import { CompanyEntity } from '../../types';
-import { Building2, Layers, Check } from 'lucide-react';
+import { useAuth } from '../../lib/auth-context';
+import { Layers } from 'lucide-react';
 
 interface CompanyTabsProps {
   selected?: CompanyEntity | 'ALL';
@@ -19,8 +20,10 @@ interface CompanyTabsProps {
 }
 
 export function CompanyTabs({ selected, selectedCompany, onChange, counts }: CompanyTabsProps) {
-  const currentSelected = selected || selectedCompany || 'ALL';
-  const tabs = [
+  const { canAccessPanels } = useAuth();
+  const currentSelected = canAccessPanels ? selected || selectedCompany || 'ALL' : 'AMBICA_ENGINEERS';
+
+  const allTabs = [
     {
       id: 'ALL' as const,
       label: 'All Entities',
@@ -49,6 +52,10 @@ export function CompanyTabs({ selected, selectedCompany, onChange, counts }: Com
       badgeColor: 'bg-indigo-700 text-indigo-100',
     },
   ];
+
+  const tabs = canAccessPanels
+    ? allTabs
+    : allTabs.filter((t) => t.id === 'AMBICA_ENGINEERS');
 
   return (
     <div className="flex items-center gap-1.5 p-1 bg-slate-100 border border-slate-200 rounded-lg text-xs font-medium">

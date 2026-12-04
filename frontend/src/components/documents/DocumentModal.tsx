@@ -19,7 +19,7 @@ import {
   CheckCircle2,
 } from 'lucide-react';
 import { Quotation, ProformaInvoice, DocumentItem, DocumentVersionSnapshot, CompanyEntity } from '../../types';
-import { apiRequest } from '../../lib/api';
+import { apiRequest, getAuthenticatedDocumentUrl } from '../../lib/api';
 import { useAuth } from '../../lib/auth-context';
 import { ProductSelect } from '../common/ProductSelect';
 
@@ -195,7 +195,9 @@ export function DocumentModal({
     }
   };
 
-  const previewUrl = `/api/documents/view?type=${documentType === 'QUOTATION' ? 'quotation' : 'pi'}&id=${encodeURIComponent(document.id)}`;
+  const previewUrl = getAuthenticatedDocumentUrl(
+    `/api/documents/view?type=${documentType === 'QUOTATION' ? 'quotation' : 'pi'}&id=${encodeURIComponent(document.id)}`
+  );
 
   return (
     <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4 z-50 overflow-y-auto">

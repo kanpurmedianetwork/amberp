@@ -1,7 +1,15 @@
 import { Router, Response } from 'express';
 import { DatabaseService } from '../services/database.service';
 import { AuditService } from '../services/audit.service';
-import { authMiddleware, requireRole, AuthenticatedRequest } from '../middleware/auth.middleware';
+import {
+  authMiddleware,
+  requireRole,
+  AuthenticatedRequest,
+  getReadCompanyScope,
+  getWriteCompanyEntity,
+  assertCompanyAccess,
+  canUserAccessCompany,
+} from '../middleware/auth.middleware';
 
 export const enquiryRouter = Router();
 
@@ -9,7 +17,8 @@ enquiryRouter.get('/', authMiddleware, async (req: AuthenticatedRequest, res: Re
   try {
     const search = req.query.search as string | undefined;
     const status = req.query.status as string | undefined;
-    const company = req.query.company as any;
+    const company = getReadCompanyScope(req, res, req.query.company);
+    if (!company) return;
     const enquiries = await DatabaseService.getEnquiries(search, status, company);
     res.json({ enquiries });
   } catch (err: any) {
@@ -19,9 +28,13 @@ enquiryRouter.get('/', authMiddleware, async (req: AuthenticatedRequest, res: Re
 
 enquiryRouter.get('/:id', authMiddleware, async (req: AuthenticatedRequest, res: Response) => {
   try {
+    if (!assertCompanyAccess(req, res, req.params.id)) return;
     const enquiry = await DatabaseService.getEnquiryById(req.params.id);
     if (!enquiry) {
       return res.status(404).json({ error: 'Enquiry not found.' });
+    }
+    if (enquiry.company && !canUserAccessCompany(req.user, enquiry.company)) {
+      return res.status(403).json({ error: 'Access Denied: You do not have permission for this company.' });
     }
     res.json({ enquiry });
   } catch (err: any) {
@@ -31,7 +44,9 @@ enquiryRouter.get('/:id', authMiddleware, async (req: AuthenticatedRequest, res:
 
 enquiryRouter.post('/', authMiddleware, requireRole(['ADMIN', 'SALES']), async (req: AuthenticatedRequest, res: Response) => {
   try {
-    const { customer, contactPerson, assignedPerson, city, state, phone, email, reference, status, remarks, items, company } = req.body;
+    const { customer, contactPerson, assignedPerson, city, state, phone, email, reference, status, remarks, items } = req.body;
+    const company = getWriteCompanyEntity(req, res, req.body?.company);
+    if (!company) return;
     if (!customer) {
       return res.status(400).json({ error: 'Customer is required.' });
     }
@@ -78,6 +93,8 @@ enquiryRouter.post('/', authMiddleware, requireRole(['ADMIN', 'SALES']), async (
 
 enquiryRouter.put('/:id', authMiddleware, requireRole(['ADMIN', 'SALES']), async (req: AuthenticatedRequest, res: Response) => {
   try {
+    if (!assertCompanyAccess(req, res, req.params.id)) return;
+    if (req.body?.company && !assertCompanyAccess(req, res, req.body.company)) return;
     const ip = AuditService.getClientIp(req);
     const userAgent = req.headers['user-agent'] || 'Unknown Device';
 
@@ -97,9 +114,13 @@ enquiryRouter.put('/:id', authMiddleware, requireRole(['ADMIN', 'SALES']), async
 
 enquiryRouter.get('/:id/history', authMiddleware, async (req: AuthenticatedRequest, res: Response) => {
   try {
+    if (!assertCompanyAccess(req, res, req.params.id)) return;
     const enquiry = await DatabaseService.getEnquiryById(req.params.id);
     if (!enquiry) {
       return res.status(404).json({ error: 'Enquiry not found.' });
+    }
+    if (enquiry.company && !canUserAccessCompany(req.user, enquiry.company)) {
+      return res.status(403).json({ error: 'Access Denied: You do not have permission for this company.' });
     }
     res.json({
       id: enquiry.id,

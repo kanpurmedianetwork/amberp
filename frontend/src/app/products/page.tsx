@@ -11,7 +11,7 @@ import { useCompany } from '../../lib/company-context';
 
 export default function ProductsPage() {
   const { canManageProducts } = useAuth();
-  const { activeCompany } = useCompany();
+  const { activeCompany, canSwitchCompany } = useCompany();
 
   const [selectedCompany, setSelectedCompany] = useState<CompanyEntity | 'ALL'>(activeCompany);
   const [products, setProducts] = useState<Product[]>([]);
@@ -265,7 +265,7 @@ export default function ProductsPage() {
                 {/* Operating Entity Selector */}
                 <div>
                   <label className="block font-semibold text-slate-700 mb-1">Product Operating Entity *</label>
-                  <div className="grid grid-cols-2 gap-2">
+                  <div className={`grid ${canSwitchCompany ? 'grid-cols-2' : 'grid-cols-1'} gap-2`}>
                     <button
                       type="button"
                       onClick={() => setTargetCompany('AMBICA_ENGINEERS')}
@@ -278,18 +278,20 @@ export default function ProductsPage() {
                       <span className="w-5 h-5 rounded bg-orange-600 text-white font-extrabold flex items-center justify-center text-[10px]">AE</span>
                       <span>Ambica Engineers</span>
                     </button>
-                    <button
-                      type="button"
-                      onClick={() => setTargetCompany('AMBICA_PANELS')}
-                      className={`flex items-center gap-2 p-2 rounded border text-left text-xs font-semibold ${
-                        targetCompany === 'AMBICA_PANELS'
-                          ? 'bg-indigo-50 border-indigo-500 text-indigo-800 ring-1 ring-indigo-500'
-                          : 'border-slate-200 text-slate-600 hover:bg-slate-50'
-                      }`}
-                    >
-                      <span className="w-5 h-5 rounded bg-indigo-600 text-white font-extrabold flex items-center justify-center text-[10px]">AP</span>
-                      <span>Ambica Panels</span>
-                    </button>
+                    {canSwitchCompany && (
+                      <button
+                        type="button"
+                        onClick={() => setTargetCompany('AMBICA_PANELS')}
+                        className={`flex items-center gap-2 p-2 rounded border text-left text-xs font-semibold ${
+                          targetCompany === 'AMBICA_PANELS'
+                            ? 'bg-indigo-50 border-indigo-500 text-indigo-800 ring-1 ring-indigo-500'
+                            : 'border-slate-200 text-slate-600 hover:bg-slate-50'
+                        }`}
+                      >
+                        <span className="w-5 h-5 rounded bg-indigo-600 text-white font-extrabold flex items-center justify-center text-[10px]">AP</span>
+                        <span>Ambica Panels</span>
+                      </button>
+                    )}
                   </div>
                 </div>
 

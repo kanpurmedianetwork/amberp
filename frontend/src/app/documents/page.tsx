@@ -4,7 +4,7 @@ import React, { useEffect, useState } from 'react';
 import { History, Search, Filter, Printer } from 'lucide-react';
 import { Header } from '../../components/layout/Header';
 import { CompanyTabs } from '../../components/common/CompanyTabs';
-import { apiRequest } from '../../lib/api';
+import { apiRequest, getAuthenticatedDocumentUrl } from '../../lib/api';
 import { DocLogEntry, CompanyEntity } from '../../types';
 import { useCompany } from '../../lib/company-context';
 
@@ -198,7 +198,9 @@ export default function DocumentHistoryPage() {
                         <td className="px-4 py-3 font-medium text-slate-800">{doc.customer}</td>
                         <td className="px-4 py-3 text-right space-x-2 whitespace-nowrap">
                           <a
-                            href={doc.pdfUrl || `/api/documents/view?type=${doc.type.toLowerCase()}&id=${encodeURIComponent(doc.documentNo)}`}
+                            href={getAuthenticatedDocumentUrl(
+                              doc.pdfUrl || `/api/documents/view?type=${doc.type.toLowerCase()}&id=${encodeURIComponent(doc.documentNo)}`
+                            )}
                             target="_blank"
                             rel="noopener noreferrer"
                             className={`inline-flex items-center gap-1 px-2.5 py-1 rounded text-xs font-semibold shadow-sm transition-colors border ${

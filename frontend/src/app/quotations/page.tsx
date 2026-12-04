@@ -6,7 +6,7 @@ import { FileText, Search, Plus, AlertCircle, CheckCircle, Printer, Edit, Histor
 import { Header } from '../../components/layout/Header';
 import { CompanyTabs } from '../../components/common/CompanyTabs';
 import { DocumentModal, DocumentModalTab } from '../../components/documents/DocumentModal';
-import { apiRequest } from '../../lib/api';
+import { apiRequest, getAuthenticatedDocumentUrl } from '../../lib/api';
 import { Quotation, Enquiry, CompanyEntity } from '../../types';
 import { useAuth } from '../../lib/auth-context';
 import { useCompany } from '../../lib/company-context';
@@ -298,7 +298,9 @@ function QuotationsContent() {
                             <span>{q.versionHistory && q.versionHistory.length > 0 ? `v${q.version || 1} (${q.versionHistory.length})` : `v${q.version || 1}`}</span>
                           </button>
                           <a
-                            href={q.pdfUrl || `/api/documents/view?type=quotation&id=${encodeURIComponent(q.id)}`}
+                            href={getAuthenticatedDocumentUrl(
+                              q.pdfUrl || `/api/documents/view?type=quotation&id=${encodeURIComponent(q.id)}`
+                            )}
                             target="_blank"
                             rel="noopener noreferrer"
                             className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded text-xs font-semibold shadow-sm transition-colors border ${

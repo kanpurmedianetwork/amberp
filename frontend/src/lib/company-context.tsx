@@ -2,6 +2,7 @@
 
 import React, { createContext, useContext, useState, useEffect } from 'react';
 import { CompanyEntity, CompanyProfile } from '../types';
+import { useAuth } from './auth-context';
 
 export const COMPANY_PROFILES: Record<CompanyEntity, CompanyProfile> = {
   AMBICA_ENGINEERS: {
@@ -66,6 +67,7 @@ interface CompanyContextType {
   companyProfile: CompanyProfile;
   isPanels: boolean;
   isEngineers: boolean;
+  canSwitchCompany: boolean;
   companies: CompanyProfile[];
 }
 
@@ -74,18 +76,30 @@ const CompanyContext = createContext<CompanyContextType | undefined>(undefined);
 const STORAGE_KEY = 'ambica_active_company';
 
 export function CompanyProvider({ children }: { children: React.ReactNode }) {
+  const { allowedCompanies, canAccessPanels } = useAuth();
   const [activeCompany, setActiveCompanyState] = useState<CompanyEntity>('AMBICA_ENGINEERS');
 
   useEffect(() => {
+    if (!canAccessPanels) {
+      setActiveCompanyState('AMBICA_ENGINEERS');
+      if (typeof window !== 'undefined') {
+        localStorage.setItem(STORAGE_KEY, 'AMBICA_ENGINEERS');
+      }
+      return;
+    }
+
     if (typeof window !== 'undefined') {
       const saved = localStorage.getItem(STORAGE_KEY) as CompanyEntity | null;
-      if (saved && (saved === 'AMBICA_ENGINEERS' || saved === 'AMBICA_PANELS')) {
+      if (saved && allowedCompanies.includes(saved)) {
         setActiveCompanyState(saved);
       }
     }
-  }, []);
+  }, [canAccessPanels, allowedCompanies]);
 
   const setActiveCompany = (company: CompanyEntity) => {
+    if (!allowedCompanies.includes(company)) {
+      return;
+    }
     setActiveCompanyState(company);
     if (typeof window !== 'undefined') {
       localStorage.setItem(STORAGE_KEY, company);
@@ -93,24 +107,28 @@ export function CompanyProvider({ children }: { children: React.ReactNode }) {
   };
 
   const toggleCompany = () => {
+    if (!canAccessPanels) return;
     const next = activeCompany === 'AMBICA_ENGINEERS' ? 'AMBICA_PANELS' : 'AMBICA_ENGINEERS';
     setActiveCompany(next);
   };
 
-  const companyProfile = COMPANY_PROFILES[activeCompany];
-  const isPanels = activeCompany === 'AMBICA_PANELS';
-  const isEngineers = activeCompany === 'AMBICA_ENGINEERS';
-  const companies = Object.values(COMPANY_PROFILES);
+  const effectiveCompany: CompanyEntity =
+    canAccessPanels && allowedCompanies.includes(activeCompany) ? activeCompany : 'AMBICA_ENGINEERS';
+  const companyProfile = COMPANY_PROFILES[effectiveCompany];
+  const isPanels = effectiveCompany === 'AMBICA_PANELS';
+  const isEngineers = effectiveCompany === 'AMBICA_ENGINEERS';
+  const companies = allowedCompanies.map((c) => COMPANY_PROFILES[c]);
 
   return (
     <CompanyContext.Provider
       value={{
-        activeCompany,
+        activeCompany: effectiveCompany,
         setActiveCompany,
         toggleCompany,
         companyProfile,
         isPanels,
         isEngineers,
+        canSwitchCompany: canAccessPanels,
         companies,
       }}
     >
@@ -121,8 +139,6 @@ export function CompanyProvider({ children }: { children: React.ReactNode }) {
 
 export function useCompany() {
   const context = useContext(CompanyContext);
-  if (!context) {
-    throw new Error('useCompany must be used within a CompanyProvider');
-  }
+  if (!context) throw new Error('useCompany must be used within a CompanyProvider');
   return context;
 }

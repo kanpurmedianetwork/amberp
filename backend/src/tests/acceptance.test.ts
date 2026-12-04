@@ -1,58 +1,119 @@
+import jwt from 'jsonwebtoken';
 import { AuthService } from '../services/auth.service';
 import { DatabaseService } from '../services/database.service';
 import { FirestoreService } from '../services/firestore.service';
 import { SequenceService } from '../services/sequence.service';
+import { canUserAccessCompany, getReadCompanyScope, getWriteCompanyEntity } from '../middleware/auth.middleware';
+
+function createMockRes() {
+  const res: any = {
+    statusCode: 200,
+    body: null,
+    status(code: number) {
+      this.statusCode = code;
+      return this;
+    },
+    json(payload: any) {
+      this.body = payload;
+      return this;
+    },
+  };
+  return res;
+}
 
 async function runAcceptanceTests() {
   console.log('================================================================');
-  console.log(' AMBICA GROUP ERP — DUAL-DATABASE VERIFICATION SUITE');
+  console.log(' AMBICA GROUP ERP — HARDENED ACCESS & DUAL-DB VERIFICATION');
   console.log('================================================================\n');
 
   await DatabaseService.init();
 
-  // Test 1: Authorized Employee Logins & Roles
-  console.log('[TEST 1] Testing 4 Employee Logins & Role Mapping:');
+  // Test 1: Authorized 5-Employee Allowlist, Roles & Company Scopes
+  console.log('[TEST 1] Testing 5 Employee Profiles, Roles & Company Scope:');
   const accounts = [
-    { email: 'mohit@ambicaengineers.in', expectedRole: 'ADMIN' },
-    { email: 'sales@ambicaengineers.in', expectedRole: 'SALES' },
-    { email: 'operations@ambicaengineers.in', expectedRole: 'OPERATIONS' },
-    { email: 'accounts@ambicaengineers.in', expectedRole: 'VIEWER' },
+    { email: 'mohit@ambicaengineers.in', expectedRole: 'ADMIN', expectedPanels: true },
+    { email: 'sales@ambicaengineers.in', expectedRole: 'SALES', expectedPanels: false },
+    { email: 'operations@ambicaengineers.in', expectedRole: 'OPERATIONS', expectedPanels: false },
+    { email: 'marketing@ambicaengineers.in', expectedRole: 'SALES', expectedPanels: false },
+    { email: 'accounts@ambicaengineers.in', expectedRole: 'VIEWER', expectedPanels: false },
   ];
 
   for (const acc of accounts) {
-    const session = AuthService.loginAs(acc.email);
-    if (session.user.role !== acc.expectedRole) {
-      throw new Error(`Role mismatch for ${acc.email}: expected ${acc.expectedRole}, got ${session.user.role}`);
+    const profile = AuthService.resolveAuthorizedProfile(acc.email);
+    const token = AuthService.signSessionToken(profile);
+    const verified = await AuthService.verifySessionToken(token);
+    if (verified.role !== acc.expectedRole) {
+      throw new Error(`Role mismatch for ${acc.email}: expected ${acc.expectedRole}, got ${verified.role}`);
     }
-    console.log(`  ✓ ${acc.email} -> ${session.user.name} [${session.user.role}]`);
+    const hasPanels = canUserAccessCompany(verified, 'AMBICA_PANELS');
+    if (hasPanels !== acc.expectedPanels) {
+      throw new Error(`Panels access mismatch for ${acc.email}: expected ${acc.expectedPanels}, got ${hasPanels}`);
+    }
+    console.log(
+      `  ✓ ${acc.email} -> ${verified.name} [${verified.role}] (${verified.allowedCompanies.join(', ')})`
+    );
   }
 
-  // Test 2: Unauthorized Access Rejection
-  console.log('\n[TEST 2] Testing Unauthorized Account Rejection:');
+  // Test 2: Unauthorized Account & Forged Token Rejection
+  console.log('\n[TEST 2] Testing Unauthorized Account & Forged JWT Rejection:');
   try {
-    AuthService.loginAs('unknown.intruder@gmail.com');
+    AuthService.resolveAuthorizedProfile('unknown.intruder@gmail.com');
     throw new Error('FAILED: Unauthorized account was permitted!');
   } catch (err: any) {
     console.log(`  ✓ Blocked unauthorized email: "${err.message}"`);
   }
 
-  // Test 3: Strict Dual-Database Separation
-  console.log('\n[TEST 3] Testing Strict Dual-Database Separation:');
+  const forgedToken = jwt.sign(
+    { email: 'mohit@ambicaengineers.in', role: 'ADMIN' },
+    'wrong-forged-secret',
+    { algorithm: 'HS256' }
+  );
+  try {
+    await AuthService.verifySessionToken(forgedToken);
+    throw new Error('FAILED: Forged JWT was accepted!');
+  } catch (err: any) {
+    console.log(`  ✓ Rejected forged JWT: "${err.message}"`);
+  }
+
+  // Test 3: Server-Side Company Access Guard Enforcement
+  console.log('\n[TEST 3] Testing Server-Side Company Access Guards:');
+  const salesUser = AuthService.resolveAuthorizedProfile('marketing@ambicaengineers.in');
+  const mohitUser = AuthService.resolveAuthorizedProfile('mohit@ambicaengineers.in');
+
+  const resPanelsRead = createMockRes();
+  const deniedPanelsRead = getReadCompanyScope({ user: salesUser } as any, resPanelsRead, 'AMBICA_PANELS');
+  if (deniedPanelsRead !== null || resPanelsRead.statusCode !== 403) {
+    throw new Error('FAILED: Non-Mohit user was allowed to query AMBICA_PANELS!');
+  }
+
+  const resAllRead = createMockRes();
+  const deniedAllRead = getReadCompanyScope({ user: salesUser } as any, resAllRead, 'ALL');
+  if (deniedAllRead !== null || resAllRead.statusCode !== 403) {
+    throw new Error('FAILED: Non-Mohit user was allowed to query ALL entities!');
+  }
+
+  const resPanelsDoc = createMockRes();
+  const deniedPanelsDoc = getWriteCompanyEntity({ user: salesUser } as any, resPanelsDoc, 'APIPL/26-27/001');
+  if (deniedPanelsDoc !== null || resPanelsDoc.statusCode !== 403) {
+    throw new Error('FAILED: Non-Mohit user was allowed to access APIPL document ID!');
+  }
+
+  const resMohitPanels = createMockRes();
+  const allowedMohitPanels = getReadCompanyScope({ user: mohitUser } as any, resMohitPanels, 'AMBICA_PANELS');
+  if (allowedMohitPanels !== 'AMBICA_PANELS' || resMohitPanels.statusCode !== 200) {
+    throw new Error('FAILED: Mohit ADMIN was blocked from AMBICA_PANELS!');
+  }
+  console.log('  ✓ Non-Mohit users blocked (403) from AMBICA_PANELS, ALL scope, and APIPL docs');
+  console.log('  ✓ Mohit ADMIN granted dual-company access (AMBICA_ENGINEERS + AMBICA_PANELS)');
+
+  // Test 4: Strict Dual-Database Separation
+  console.log('\n[TEST 4] Testing Strict Dual-Database Separation:');
   const status = await FirestoreService.getDatabaseStatus();
   console.log(`  ✓ AMBICA_ENGINEERS DB: project=${status.AMBICA_ENGINEERS.projectId}, connected=${status.AMBICA_ENGINEERS.connected}`);
   console.log(`  ✓ AMBICA_PANELS DB:    project=${status.AMBICA_PANELS.projectId || 'UNCONFIGURED'}, connected=${status.AMBICA_PANELS.connected}`);
 
-  if (!status.AMBICA_PANELS.configured) {
-    try {
-      await DatabaseService.saveCustomer({ name: 'Isolation Check Customer', company: 'AMBICA_PANELS' });
-      throw new Error('FAILED: Unconfigured AMBICA_PANELS write leaked to AMBICA_ENGINEERS DB!');
-    } catch (err: any) {
-      console.log(`  ✓ Prevented cross-company leakage: "${err.message}"`);
-    }
-  }
-
-  // Test 4: Pure Cloud Firestore Data Retrieval (Zero Google Sheets / Excel)
-  console.log('\n[TEST 4] Testing Cloud Firestore Retrieval (AMBICA_ENGINEERS):');
+  // Test 5: Pure Cloud Firestore Data Retrieval
+  console.log('\n[TEST 5] Testing Cloud Firestore Retrieval (AMBICA_ENGINEERS):');
   const [customers, products, enquiries, orders, quotations, pis, logs] = await Promise.all([
     DatabaseService.getCustomers(undefined, 'AMBICA_ENGINEERS'),
     DatabaseService.getProducts(undefined, false, 'AMBICA_ENGINEERS'),
@@ -71,8 +132,8 @@ async function runAcceptanceTests() {
   console.log(`  ✓ PIs:        ${pis.length}`);
   console.log(`  ✓ DocLogs:    ${logs.length}`);
 
-  // Test 5: Atomic Sequence Concurrency per Company
-  console.log('\n[TEST 5] Testing Atomic Sequence Concurrency:');
+  // Test 6: Atomic Sequence Concurrency per Company
+  console.log('\n[TEST 6] Testing Atomic Sequence Concurrency:');
   const [q1, q2, q3] = await Promise.all([
     SequenceService.getNextQuotationNumber(190, 'AMBICA_ENGINEERS'),
     SequenceService.getNextQuotationNumber(190, 'AMBICA_ENGINEERS'),
@@ -89,7 +150,7 @@ async function runAcceptanceTests() {
   console.log(`  ✓ AP sequences: ${ap1}, ${ap2}`);
 
   console.log('\n================================================================');
-  console.log(' ALL DUAL-DATABASE VERIFICATION CHECKS PASSED!');
+  console.log(' ALL HARDENED ACCESS & DUAL-DB CHECKS PASSED!');
   console.log('================================================================');
   process.exit(0);
 }

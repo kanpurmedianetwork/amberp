@@ -1,13 +1,21 @@
 import { Router, Response } from 'express';
 import { DatabaseService } from '../services/database.service';
-import { authMiddleware, requireRole, AuthenticatedRequest } from '../middleware/auth.middleware';
+import {
+  authMiddleware,
+  requireRole,
+  AuthenticatedRequest,
+  getReadCompanyScope,
+  getWriteCompanyEntity,
+  assertCompanyAccess,
+} from '../middleware/auth.middleware';
 
 export const orderRouter = Router();
 
 orderRouter.get('/', authMiddleware, async (req: AuthenticatedRequest, res: Response) => {
   try {
     const search = req.query.search as string | undefined;
-    const company = req.query.company as any;
+    const company = getReadCompanyScope(req, res, req.query.company);
+    if (!company) return;
     const orders = await DatabaseService.getOrders(search, company);
     res.json({ orders });
   } catch (err: any) {
@@ -17,10 +25,13 @@ orderRouter.get('/', authMiddleware, async (req: AuthenticatedRequest, res: Resp
 
 orderRouter.post('/convert', authMiddleware, requireRole(['ADMIN', 'OPERATIONS']), async (req: AuthenticatedRequest, res: Response) => {
   try {
-    const { enquiryId, modeOfDispatch, docketNumber, company } = req.body;
+    const { enquiryId, modeOfDispatch, docketNumber } = req.body;
     if (!enquiryId) {
       return res.status(400).json({ error: 'Source enquiryId is required.' });
     }
+    if (!assertCompanyAccess(req, res, enquiryId)) return;
+    const company = getWriteCompanyEntity(req, res, req.body?.company || enquiryId);
+    if (!company) return;
     const order = await DatabaseService.convertEnquiryToOrder(enquiryId, { modeOfDispatch, docketNumber, company });
     res.status(201).json({ order, message: `Enquiry converted into Order ${order.id}.` });
   } catch (err: any) {

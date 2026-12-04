@@ -1,5 +1,10 @@
 import { Router, Response } from 'express';
-import { authMiddleware, requireRole, AuthenticatedRequest } from '../middleware/auth.middleware';
+import {
+  authMiddleware,
+  requireRole,
+  AuthenticatedRequest,
+  getReadCompanyScope,
+} from '../middleware/auth.middleware';
 import { DatabaseService } from '../services/database.service';
 import { AuditService } from '../services/audit.service';
 import { CompanyEntity } from '../types';
@@ -16,7 +21,8 @@ adminRouter.use(requireRole(['ADMIN']));
 adminRouter.get('/export/all-json', async (req: AuthenticatedRequest, res: Response) => {
   try {
     await DatabaseService.init();
-    const company = req.query.company as CompanyEntity | 'ALL' | undefined;
+    const company = getReadCompanyScope(req, res, req.query.company);
+    if (!company) return;
     const isPanels = company === 'AMBICA_PANELS';
     const isEngineers = company === 'AMBICA_ENGINEERS';
 
@@ -99,7 +105,8 @@ adminRouter.get('/export/csv/:entity', async (req: AuthenticatedRequest, res: Re
   try {
     await DatabaseService.init();
     const entity = (req.params.entity || '').toLowerCase().trim();
-    const company = req.query.company as CompanyEntity | 'ALL' | undefined;
+    const company = getReadCompanyScope(req, res, req.query.company);
+    if (!company) return;
     const isPanels = company === 'AMBICA_PANELS';
     const isEngineers = company === 'AMBICA_ENGINEERS';
 
@@ -224,7 +231,8 @@ adminRouter.get('/export/csv/:entity', async (req: AuthenticatedRequest, res: Re
 // ==========================================
 adminRouter.get('/audit/exports', async (req: AuthenticatedRequest, res: Response) => {
   try {
-    const company = req.query.company as CompanyEntity | 'ALL' | undefined;
+    const company = getReadCompanyScope(req, res, req.query.company);
+    if (!company) return;
     const logs = await AuditService.getExportLogs(company);
     res.json({ logs });
   } catch (err: any) {
@@ -234,7 +242,8 @@ adminRouter.get('/audit/exports', async (req: AuthenticatedRequest, res: Respons
 
 adminRouter.get('/audit/logins', async (req: AuthenticatedRequest, res: Response) => {
   try {
-    const company = req.query.company as CompanyEntity | 'ALL' | undefined;
+    const company = getReadCompanyScope(req, res, req.query.company);
+    if (!company) return;
     const logs = await AuditService.getLoginLogs(company);
     res.json({ logs });
   } catch (err: any) {
@@ -246,7 +255,8 @@ adminRouter.get('/audit/edits', async (req: AuthenticatedRequest, res: Response)
   try {
     const search = req.query.search as string;
     const entityType = req.query.entityType as string;
-    const company = req.query.company as CompanyEntity | 'ALL' | undefined;
+    const company = getReadCompanyScope(req, res, req.query.company);
+    if (!company) return;
     const logs = await AuditService.getEditLogs(search, entityType, company);
     res.json({ logs });
   } catch (err: any) {
@@ -256,7 +266,8 @@ adminRouter.get('/audit/edits', async (req: AuthenticatedRequest, res: Response)
 
 adminRouter.get('/audit/stats', async (req: AuthenticatedRequest, res: Response) => {
   try {
-    const company = req.query.company as CompanyEntity | 'ALL' | undefined;
+    const company = getReadCompanyScope(req, res, req.query.company);
+    if (!company) return;
     const stats = await AuditService.getAuditStats(company);
     res.json({ stats });
   } catch (err: any) {

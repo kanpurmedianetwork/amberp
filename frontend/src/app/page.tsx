@@ -16,7 +16,7 @@ import {
   AlertCircle,
 } from 'lucide-react';
 import { Header } from '../components/layout/Header';
-import { apiRequest } from '../lib/api';
+import { apiRequest, getAuthenticatedDocumentUrl } from '../lib/api';
 import { DashboardStats, DocLogEntry, CompanyEntity } from '../types';
 import { useAuth } from '../lib/auth-context';
 import { useCompany } from '../lib/company-context';
@@ -323,7 +323,9 @@ export default function DashboardPage() {
                       <td className="px-4 py-3 font-medium text-slate-800">{doc.customer}</td>
                       <td className="px-4 py-3 text-right space-x-2">
                         <a
-                          href={doc.pdfUrl || `/api/documents/view?type=${doc.type.toLowerCase()}&id=${encodeURIComponent(doc.documentNo)}`}
+                          href={getAuthenticatedDocumentUrl(
+                            doc.pdfUrl || `/api/documents/view?type=${doc.type.toLowerCase()}&id=${encodeURIComponent(doc.documentNo)}`
+                          )}
                           target="_blank"
                           rel="noopener noreferrer"
                           className="inline-flex items-center gap-1 px-2.5 py-1 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded text-[11px] font-medium transition-colors"

@@ -33,6 +33,7 @@ export interface UserProfile {
   email: string;
   name: string;
   role: UserRole;
+  allowedCompanies: CompanyEntity[];
   picture?: string;
 }
 

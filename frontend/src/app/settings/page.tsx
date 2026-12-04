@@ -13,7 +13,7 @@ import {
   Lock,
 } from 'lucide-react';
 import { Header } from '../../components/layout/Header';
-import { PRECONFIGURED_EMPLOYEES } from '../../lib/auth-context';
+import { PRECONFIGURED_EMPLOYEES, useAuth } from '../../lib/auth-context';
 
 const API_BASE = process.env.NEXT_PUBLIC_API_URL || '/api';
 
@@ -40,6 +40,7 @@ interface SystemStatus {
 }
 
 export default function SettingsPage() {
+  const { canAccessPanels } = useAuth();
   const [status, setStatus] = useState<SystemStatus | null>(null);
   const [loading, setLoading] = useState(true);
 
@@ -92,7 +93,7 @@ export default function SettingsPage() {
             </button>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
+          <div className={`grid grid-cols-1 ${canAccessPanels ? 'md:grid-cols-2' : ''} gap-4 text-xs`}>
             {/* Ambica Engineers DB */}
             <div className="p-4 bg-orange-50/40 border border-orange-200 rounded-lg space-y-2">
               <div className="flex items-center justify-between">
@@ -120,38 +121,40 @@ export default function SettingsPage() {
               </div>
             </div>
 
-            {/* Ambica Panels DB */}
-            <div className="p-4 bg-indigo-50/40 border border-indigo-200 rounded-lg space-y-2">
-              <div className="flex items-center justify-between">
-                <span className="font-bold text-slate-900">2. Ambica Panels (India) Pvt. Ltd.</span>
-                {apDb?.connected ? (
-                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-200">
-                    <CheckCircle2 className="w-3.5 h-3.5" /> Connected
-                  </span>
-                ) : (
-                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-bold bg-amber-100 text-amber-800 border border-amber-200">
-                    <AlertCircle className="w-3.5 h-3.5" /> Setup Required
-                  </span>
-                )}
+            {/* Ambica Panels DB (Only visible to Panels-authorized admin) */}
+            {canAccessPanels && (
+              <div className="p-4 bg-indigo-50/40 border border-indigo-200 rounded-lg space-y-2">
+                <div className="flex items-center justify-between">
+                  <span className="font-bold text-slate-900">2. Ambica Panels (India) Pvt. Ltd.</span>
+                  {apDb?.connected ? (
+                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-200">
+                      <CheckCircle2 className="w-3.5 h-3.5" /> Connected
+                    </span>
+                  ) : (
+                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-bold bg-amber-100 text-amber-800 border border-amber-200">
+                      <AlertCircle className="w-3.5 h-3.5" /> Setup Required
+                    </span>
+                  )}
+                </div>
+                <div className="text-[11px] text-slate-600 space-y-1">
+                  <div>
+                    Firebase Project:{' '}
+                    <span className="font-mono font-bold text-slate-900">
+                      {apDb?.projectId || 'Not configured yet'}
+                    </span>
+                  </div>
+                  <div>
+                    Auth Mode: <span className="font-mono uppercase text-slate-700">{apDb?.mode || 'unconfigured'}</span>
+                  </div>
+                  <div className="text-indigo-700 font-medium flex items-center gap-1 pt-1">
+                    <Shield className="w-3 h-3" /> Completely isolated from Ambica Engineers DB
+                  </div>
+                </div>
               </div>
-              <div className="text-[11px] text-slate-600 space-y-1">
-                <div>
-                  Firebase Project:{' '}
-                  <span className="font-mono font-bold text-slate-900">
-                    {apDb?.projectId || 'Not configured yet'}
-                  </span>
-                </div>
-                <div>
-                  Auth Mode: <span className="font-mono uppercase text-slate-700">{apDb?.mode || 'unconfigured'}</span>
-                </div>
-                <div className="text-indigo-700 font-medium flex items-center gap-1 pt-1">
-                  <Shield className="w-3 h-3" /> Completely isolated from Ambica Engineers DB
-                </div>
-              </div>
-            </div>
+            )}
           </div>
 
-          {apDb && !apDb.configured && (
+          {canAccessPanels && apDb && !apDb.configured && (
             <div className="p-4 bg-amber-50/80 border border-amber-200 rounded-lg text-xs space-y-2">
               <div className="font-bold text-amber-900 flex items-center gap-1.5">
                 <AlertCircle className="w-4 h-4 text-amber-700" />
@@ -211,11 +214,13 @@ export default function SettingsPage() {
           </div>
         </div>
 
-        {/* 4 Employee Directory */}
+        {/* Authorized Employee Directory */}
         <div className="bg-white rounded-lg border border-slate-200 shadow-sm p-6 space-y-4">
           <div className="flex items-center gap-2 border-b border-slate-100 pb-3">
             <Users className="w-5 h-5 text-orange-600" />
-            <h2 className="text-sm font-bold text-slate-900">Authorized Employee Allowlist (4 Accounts)</h2>
+            <h2 className="text-sm font-bold text-slate-900">
+              Authorized Employee Allowlist ({PRECONFIGURED_EMPLOYEES.length} Accounts)
+            </h2>
           </div>
 
           <div className="overflow-x-auto">
@@ -225,32 +230,47 @@ export default function SettingsPage() {
                   <th className="px-4 py-2.5">Employee Name</th>
                   <th className="px-4 py-2.5">Account Email</th>
                   <th className="px-4 py-2.5">System Role</th>
+                  <th className="px-4 py-2.5">Company Access</th>
                   <th className="px-4 py-2.5">Permissions & Scope</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
-                {PRECONFIGURED_EMPLOYEES.map((emp) => (
-                  <tr key={emp.email} className="hover:bg-slate-50 transition-colors">
-                    <td className="px-4 py-3 font-semibold text-slate-900">{emp.name}</td>
-                    <td className="px-4 py-3 font-mono text-slate-600">{emp.email}</td>
-                    <td className="px-4 py-3">
-                      <span
-                        className={`font-bold px-2 py-0.5 rounded text-[10px] uppercase border ${
-                          emp.role === 'ADMIN'
-                            ? 'bg-amber-100 text-amber-800 border-amber-300'
-                            : emp.role === 'SALES'
-                            ? 'bg-blue-100 text-blue-800 border-blue-300'
-                            : emp.role === 'OPERATIONS'
-                            ? 'bg-emerald-100 text-emerald-800 border-emerald-300'
-                            : 'bg-slate-100 text-slate-800 border-slate-300'
-                        }`}
-                      >
-                        {emp.role}
-                      </span>
-                    </td>
-                    <td className="px-4 py-3 text-slate-600">{emp.description}</td>
-                  </tr>
-                ))}
+                {PRECONFIGURED_EMPLOYEES.map((emp) => {
+                  const hasPanelsAccess = emp.allowedCompanies.includes('AMBICA_PANELS');
+                  return (
+                    <tr key={emp.email} className="hover:bg-slate-50 transition-colors">
+                      <td className="px-4 py-3 font-semibold text-slate-900">{emp.name}</td>
+                      <td className="px-4 py-3 font-mono text-slate-600">{emp.email}</td>
+                      <td className="px-4 py-3">
+                        <span
+                          className={`font-bold px-2 py-0.5 rounded text-[10px] uppercase border ${
+                            emp.role === 'ADMIN'
+                              ? 'bg-amber-100 text-amber-800 border-amber-300'
+                              : emp.role === 'SALES'
+                              ? 'bg-blue-100 text-blue-800 border-blue-300'
+                              : emp.role === 'OPERATIONS'
+                              ? 'bg-emerald-100 text-emerald-800 border-emerald-300'
+                              : 'bg-slate-100 text-slate-800 border-slate-300'
+                          }`}
+                        >
+                          {emp.role}
+                        </span>
+                      </td>
+                      <td className="px-4 py-3">
+                        <span
+                          className={`font-bold px-2 py-0.5 rounded text-[10px] uppercase border ${
+                            hasPanelsAccess
+                              ? 'bg-indigo-100 text-indigo-800 border-indigo-300'
+                              : 'bg-orange-50 text-orange-800 border-orange-200'
+                          }`}
+                        >
+                          {hasPanelsAccess ? 'Engineers & Panels' : 'Engineers Only'}
+                        </span>
+                      </td>
+                      <td className="px-4 py-3 text-slate-600">{emp.description}</td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>

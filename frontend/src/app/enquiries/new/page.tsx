@@ -19,7 +19,7 @@ import {
 } from 'lucide-react';
 import { Header } from '../../../components/layout/Header';
 import { ProductSelect } from '../../../components/common/ProductSelect';
-import { apiRequest } from '../../../lib/api';
+import { apiRequest, getAuthenticatedDocumentUrl } from '../../../lib/api';
 import { Customer, Product, DocumentItem, DashboardStats, CompanyEntity } from '../../../types';
 import { useAuth } from '../../../lib/auth-context';
 import { useCompany, COMPANY_PROFILES } from '../../../lib/company-context';
@@ -181,7 +181,7 @@ function getSuggestedHsn(desc: string): string {
 export default function NewEnquiryPage() {
   const router = useRouter();
   const { user } = useAuth();
-  const { activeCompany } = useCompany();
+  const { activeCompany, canSwitchCompany } = useCompany();
 
   const [targetCompany, setTargetCompany] = useState<CompanyEntity>(activeCompany);
   const [customers, setCustomers] = useState<Customer[]>([]);
@@ -347,7 +347,9 @@ export default function NewEnquiryPage() {
         setSuccessMsg(`Quotation ${qRes.docNo} generated successfully!`);
         setGeneratedQuote({
           docNo: qRes.docNo,
-          viewUrl: qRes.pdfUrl || `/api/documents/view?type=quotation&id=${encodeURIComponent(qRes.docNo)}`,
+          viewUrl: getAuthenticatedDocumentUrl(
+            qRes.pdfUrl || `/api/documents/view?type=quotation&id=${encodeURIComponent(qRes.docNo)}`
+          ),
         });
       } else {
         setTimeout(() => {
@@ -377,7 +379,7 @@ export default function NewEnquiryPage() {
           <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-2">
             Target Operating Entity *
           </label>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div className={`grid grid-cols-1 ${canSwitchCompany ? 'sm:grid-cols-2' : ''} gap-3`}>
             <button
               type="button"
               onClick={() => setTargetCompany('AMBICA_ENGINEERS')}
@@ -396,23 +398,25 @@ export default function NewEnquiryPage() {
               </div>
             </button>
 
-            <button
-              type="button"
-              onClick={() => setTargetCompany('AMBICA_PANELS')}
-              className={`flex items-center gap-3 p-3 rounded-lg border text-left transition-all ${
-                targetCompany === 'AMBICA_PANELS'
-                  ? 'border-indigo-500 bg-indigo-50/70 ring-2 ring-indigo-500/20'
-                  : 'border-slate-200 hover:border-slate-300 bg-white'
-              }`}
-            >
-              <div className="w-8 h-8 rounded bg-indigo-600 text-white font-extrabold flex items-center justify-center text-xs shadow-sm">
-                AP
-              </div>
-              <div>
-                <div className="font-bold text-xs text-slate-900">Ambica Panels (India) Pvt. Ltd.</div>
-                <div className="text-[10px] text-slate-500 font-mono">ENR-AP-26-27-xxxx • Architectural Panels & Surfaces</div>
-              </div>
-            </button>
+            {canSwitchCompany && (
+              <button
+                type="button"
+                onClick={() => setTargetCompany('AMBICA_PANELS')}
+                className={`flex items-center gap-3 p-3 rounded-lg border text-left transition-all ${
+                  targetCompany === 'AMBICA_PANELS'
+                    ? 'border-indigo-500 bg-indigo-50/70 ring-2 ring-indigo-500/20'
+                    : 'border-slate-200 hover:border-slate-300 bg-white'
+                }`}
+              >
+                <div className="w-8 h-8 rounded bg-indigo-600 text-white font-extrabold flex items-center justify-center text-xs shadow-sm">
+                  AP
+                </div>
+                <div>
+                  <div className="font-bold text-xs text-slate-900">Ambica Panels (India) Pvt. Ltd.</div>
+                  <div className="text-[10px] text-slate-500 font-mono">ENR-AP-26-27-xxxx • Architectural Panels & Surfaces</div>
+                </div>
+              </button>
+            )}
           </div>
         </div>
 

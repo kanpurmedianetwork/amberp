@@ -9,11 +9,33 @@ export class ApiError extends Error {
   }
 }
 
+export function getStoredToken(): string | null {
+  return typeof window !== 'undefined' ? localStorage.getItem('ambica_token') : null;
+}
+
+/**
+ * Appends the active bearer token as a ?token= query param for browser tabs/iframes
+ * pointing at authenticated /api/documents/* endpoints.
+ */
+export function getAuthenticatedDocumentUrl(rawUrl: string): string {
+  if (!rawUrl) return rawUrl;
+  if (!rawUrl.startsWith('/api/documents/') && !rawUrl.startsWith('/documents/')) {
+    return rawUrl;
+  }
+  const normalized = rawUrl.startsWith('/documents/') ? `/api${rawUrl}` : rawUrl;
+  const token = getStoredToken();
+  if (!token || normalized.includes('token=')) {
+    return normalized;
+  }
+  const separator = normalized.includes('?') ? '&' : '?';
+  return `${normalized}${separator}token=${encodeURIComponent(token)}`;
+}
+
 export async function apiRequest<T = any>(
   endpoint: string,
   options: RequestInit = {}
 ): Promise<T> {
-  const token = typeof window !== 'undefined' ? localStorage.getItem('ambica_token') : null;
+  const token = getStoredToken();
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',
     ...(options.headers as Record<string, string>),

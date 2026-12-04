@@ -1,7 +1,13 @@
 import { Router, Response } from 'express';
 import { DatabaseService } from '../services/database.service';
 import { AuditService } from '../services/audit.service';
-import { authMiddleware, requireRole, AuthenticatedRequest } from '../middleware/auth.middleware';
+import {
+  authMiddleware,
+  requireRole,
+  AuthenticatedRequest,
+  getReadCompanyScope,
+  getWriteCompanyEntity,
+} from '../middleware/auth.middleware';
 
 export const productRouter = Router();
 
@@ -9,7 +15,8 @@ productRouter.get('/', authMiddleware, async (req: AuthenticatedRequest, res: Re
   try {
     const q = req.query.q as string | undefined;
     const activeOnly = req.query.active === 'true';
-    const company = req.query.company as any;
+    const company = getReadCompanyScope(req, res, req.query.company);
+    if (!company) return;
     const products = await DatabaseService.getProducts(q, activeOnly, company);
     res.json({ products });
   } catch (err: any) {
@@ -19,7 +26,9 @@ productRouter.get('/', authMiddleware, async (req: AuthenticatedRequest, res: Re
 
 productRouter.post('/', authMiddleware, requireRole(['ADMIN']), async (req: AuthenticatedRequest, res: Response) => {
   try {
-    const { description, notes, active, company } = req.body;
+    const { description, notes, active } = req.body;
+    const company = getWriteCompanyEntity(req, res, req.body?.company);
+    if (!company) return;
     if (!description || !description.trim()) {
       return res.status(400).json({ error: 'Product description is required.' });
     }
@@ -44,7 +53,8 @@ productRouter.post('/', authMiddleware, requireRole(['ADMIN']), async (req: Auth
 
 productRouter.put('/:id', authMiddleware, requireRole(['ADMIN']), async (req: AuthenticatedRequest, res: Response) => {
   try {
-    const company = (req.body?.company || req.query.company) as any;
+    const company = getWriteCompanyEntity(req, res, req.body?.company || req.query.company);
+    if (!company) return;
     const product = await DatabaseService.updateProduct(req.params.id, req.body, company);
     res.json({ product, message: 'Product updated successfully.' });
   } catch (err: any) {
