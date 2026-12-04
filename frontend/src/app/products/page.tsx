@@ -98,7 +98,7 @@ export default function ProductsPage() {
   return (
     <div>
       <Header
-        title="Product Master (PRODUCT_MASTER)"
+        title="Products"
         subtitle="Catalog of industrial components, hydraulic pumps, cushion pads, and press plates"
       />
 
@@ -204,7 +204,7 @@ export default function ProductsPage() {
                 {loading ? (
                   <tr>
                     <td colSpan={isAdmin ? 6 : 5} className="px-4 py-8 text-center text-slate-400">
-                      Loading products from PRODUCT_MASTER...
+                      Loading products...
                     </td>
                   </tr>
                 ) : products.length === 0 ? (

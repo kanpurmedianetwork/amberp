@@ -132,8 +132,8 @@ function PIContent() {
   return (
     <div>
       <Header
-        title="Proforma Invoice Generator (PI)"
-        subtitle="Produce high-fidelity HTML & PDF Proforma Invoices with standard bank & terms"
+        title="Proforma Invoices"
+        subtitle="Create, revise, and print Proforma Invoices with bank &amp; payment terms"
       />
 
       <main className="p-3 sm:p-6 space-y-5 sm:space-y-6 max-w-7xl">

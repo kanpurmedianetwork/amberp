@@ -462,7 +462,7 @@ export default function NewEnquiryPage() {
                   list="customer-list"
                   type="text"
                   required
-                  placeholder="Select from PARTY_MASTER or type name..."
+                  placeholder="Select customer or type name..."
                   value={customer}
                   onChange={(e) => handleCustomerChange(e.target.value)}
                   className="w-full px-3 py-2 border border-slate-300 rounded-md focus:outline-none focus:ring-1 focus:ring-orange-500 text-xs"
@@ -592,7 +592,7 @@ export default function NewEnquiryPage() {
 
                   <div className="flex-1 w-full">
                     <label className="block text-[10px] font-semibold text-slate-500 mb-1">
-                      Item Description (Select from PRODUCT_MASTER) *
+                      Product / Item Description *
                     </label>
                     <ProductSelect
                       value={it.description}

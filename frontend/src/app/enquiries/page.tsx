@@ -90,7 +90,7 @@ export default function EnquiriesPage() {
   return (
     <div>
       <Header
-        title="Enquiry Management (ENQUIRIES)"
+        title="Enquiries"
         subtitle="Track customer requirements, manage item quantities, and initiate quotations"
         actionText="New Enquiry"
         actionHref="/enquiries/new"
@@ -191,7 +191,7 @@ export default function EnquiriesPage() {
                 {loading ? (
                   <tr>
                     <td colSpan={8} className="px-4 py-8 text-center text-slate-400">
-                      Loading enquiries from Cloud Firestore...
+                      Loading enquiries...
                     </td>
                   </tr>
                 ) : enquiries.length === 0 ? (

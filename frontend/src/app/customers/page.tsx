@@ -181,7 +181,7 @@ export default function CustomersPage() {
   return (
     <div>
       <Header
-        title="Customer Master (PARTY_MASTER)"
+        title="Customers"
         subtitle="Manage customer companies, GSTIN details, contact persons, and locations"
       />
 
@@ -274,7 +274,7 @@ export default function CustomersPage() {
                 {loading ? (
                   <tr>
                     <td colSpan={8} className="px-4 py-8 text-center text-slate-400">
-                      Loading customers from PARTY_MASTER...
+                      Loading customers...
                     </td>
                   </tr>
                 ) : customers.length === 0 ? (

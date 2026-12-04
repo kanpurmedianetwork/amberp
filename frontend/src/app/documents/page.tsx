@@ -66,8 +66,8 @@ export default function DocumentHistoryPage() {
   return (
     <div>
       <Header
-        title="Central Document Ledger (_DOC_LOG)"
-        subtitle="Complete audit history of generated quotations, sales orders, and Proforma Invoices"
+        title="Document Archive"
+        subtitle="History of generated quotations, sales orders, and Proforma Invoices"
       />
 
       <main className="p-3 sm:p-6 space-y-5 sm:space-y-6 max-w-7xl">
@@ -145,7 +145,7 @@ export default function DocumentHistoryPage() {
                 {loading ? (
                   <tr>
                     <td colSpan={7} className="px-4 py-8 text-center text-slate-400">
-                      Loading audit logs from _DOC_LOG...
+                      Loading documents...
                     </td>
                   </tr>
                 ) : documents.length === 0 ? (

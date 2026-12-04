@@ -132,8 +132,8 @@ function QuotationsContent() {
   return (
     <div>
       <Header
-        title="Quotation Generator (QUOTATIONS)"
-        subtitle="Produce high-fidelity HTML & PDF quotations stored in dedicated company Cloud Firestore databases"
+        title="Quotations"
+        subtitle="Create, revise, and print Quotations"
       />
 
       <main className="p-3 sm:p-6 space-y-5 sm:space-y-6 max-w-7xl">

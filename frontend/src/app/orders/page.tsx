@@ -214,7 +214,7 @@ function OrdersContent() {
                 {loading ? (
                   <tr>
                     <td colSpan={9} className="px-4 py-8 text-center text-slate-400">
-                      Loading orders from Cloud Firestore...
+                      Loading sales orders...
                     </td>
                   </tr>
                 ) : orders.length === 0 ? (
