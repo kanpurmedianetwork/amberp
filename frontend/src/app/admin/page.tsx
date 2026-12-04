@@ -23,7 +23,7 @@ import { Header } from '../../components/layout/Header';
 import { CompanyTabs } from '../../components/common/CompanyTabs';
 import { useAuth } from '../../lib/auth-context';
 import { useCompany } from '../../lib/company-context';
-import { apiRequest } from '../../lib/api';
+import { apiRequest, API_BASE } from '../../lib/api';
 import {
   ExportLogEntry,
   LoginLogEntry,
@@ -33,8 +33,6 @@ import {
   IpApprovalRequest,
   TrustedIpRecord,
 } from '../../types';
-
-const API_BASE = process.env.NEXT_PUBLIC_API_URL || '/api';
 
 export default function AdminAuditPage() {
   const { user, token, isLoading } = useAuth();

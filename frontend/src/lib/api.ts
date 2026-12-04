@@ -1,8 +1,8 @@
-const rawPublicApi = process.env.NEXT_PUBLIC_API_URL || '';
-const API_BASE = rawPublicApi
-  ? rawPublicApi.replace(/\/+$/, '').endsWith('/api')
-    ? rawPublicApi.replace(/\/+$/, '')
-    : `${rawPublicApi.replace(/\/+$/, '')}/api`
+const rawPublicApi = (process.env.NEXT_PUBLIC_API_URL || '').trim().replace(/[>/]+$/, '');
+export const API_BASE = rawPublicApi
+  ? rawPublicApi.endsWith('/api')
+    ? rawPublicApi
+    : `${rawPublicApi}/api`
   : '/api';
 
 export class ApiError extends Error {
