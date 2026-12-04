@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { FileQuestion, Search, Plus, FileText, ShoppingCart, CheckCircle2, Clock, Building2, Edit, History, AlertCircle } from 'lucide-react';
 import { Header } from '../../components/layout/Header';
 import { CompanyTabs } from '../../components/common/CompanyTabs';
+import { AdminDeleteButton } from '../../components/common/AdminDeleteButton';
 import { EnquiryModal, EnquiryModalTab } from '../../components/documents/EnquiryModal';
 import { apiRequest } from '../../lib/api';
 import { Enquiry, CompanyEntity } from '../../types';
@@ -315,6 +316,11 @@ export default function EnquiriesPage() {
                               <span>Order</span>
                             </Link>
                           )}
+                          <AdminDeleteButton
+                            label={`Enquiry ${enq.id} (${enq.customer})`}
+                            endpoint={`/enquiries?id=${encodeURIComponent(enq.id)}&company=${enq.company || (isPanels ? 'AMBICA_PANELS' : 'AMBICA_ENGINEERS')}`}
+                            onDeleted={fetchEnquiries}
+                          />
                         </td>
                       </tr>
                     );

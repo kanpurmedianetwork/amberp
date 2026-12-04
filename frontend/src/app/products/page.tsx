@@ -4,13 +4,14 @@ import React, { useEffect, useState } from 'react';
 import { Package, Search, Plus, CheckCircle2, XCircle, AlertCircle } from 'lucide-react';
 import { Header } from '../../components/layout/Header';
 import { CompanyTabs } from '../../components/common/CompanyTabs';
+import { AdminDeleteButton } from '../../components/common/AdminDeleteButton';
 import { apiRequest } from '../../lib/api';
 import { Product, CompanyEntity } from '../../types';
 import { useAuth } from '../../lib/auth-context';
 import { useCompany } from '../../lib/company-context';
 
 export default function ProductsPage() {
-  const { canManageProducts } = useAuth();
+  const { canManageProducts, isAdmin } = useAuth();
   const { activeCompany, canSwitchCompany } = useCompany();
 
   const [selectedCompany, setSelectedCompany] = useState<CompanyEntity | 'ALL'>(activeCompany);
@@ -194,18 +195,19 @@ export default function ProductsPage() {
                   <th className="px-4 py-3">Product / Item Description</th>
                   <th className="px-4 py-3">Status</th>
                   <th className="px-4 py-3">Notes</th>
+                  {isAdmin && <th className="px-4 py-3 text-right">Actions</th>}
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
                 {loading ? (
                   <tr>
-                    <td colSpan={5} className="px-4 py-8 text-center text-slate-400">
+                    <td colSpan={isAdmin ? 6 : 5} className="px-4 py-8 text-center text-slate-400">
                       Loading products from PRODUCT_MASTER...
                     </td>
                   </tr>
                 ) : products.length === 0 ? (
                   <tr>
-                    <td colSpan={5} className="px-4 py-8 text-center text-slate-400">
+                    <td colSpan={isAdmin ? 6 : 5} className="px-4 py-8 text-center text-slate-400">
                       No matching products found for this scope.
                     </td>
                   </tr>
@@ -241,6 +243,15 @@ export default function ProductsPage() {
                           )}
                         </td>
                         <td className="px-4 py-3 text-slate-500">{p.notes || '-'}</td>
+                        {isAdmin && (
+                          <td className="px-4 py-3 text-right whitespace-nowrap">
+                            <AdminDeleteButton
+                              label={`Product ${p.id} (${p.description})`}
+                              endpoint={`/products?id=${encodeURIComponent(p.id)}&company=${p.company || 'AMBICA_ENGINEERS'}`}
+                              onDeleted={fetchProducts}
+                            />
+                          </td>
+                        )}
                       </tr>
                     );
                   })

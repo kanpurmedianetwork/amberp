@@ -6,6 +6,7 @@ import Link from 'next/link';
 import { ShoppingCart, Search, Plus, Receipt, AlertCircle, CheckCircle, Truck } from 'lucide-react';
 import { Header } from '../../components/layout/Header';
 import { CompanyTabs } from '../../components/common/CompanyTabs';
+import { AdminDeleteButton } from '../../components/common/AdminDeleteButton';
 import { apiRequest } from '../../lib/api';
 import { Order, Enquiry, CompanyEntity } from '../../types';
 import { useAuth } from '../../lib/auth-context';
@@ -264,7 +265,7 @@ function OrdersContent() {
                             {ord.status || 'Open'}
                           </span>
                         </td>
-                        <td className="px-4 py-3 text-right">
+                        <td className="px-4 py-3 text-right space-x-1.5 whitespace-nowrap">
                           {canGeneratePI && (
                             <Link
                               href={`/pi?order=${ord.id}`}
@@ -278,6 +279,11 @@ function OrdersContent() {
                               <span>Generate PI</span>
                             </Link>
                           )}
+                          <AdminDeleteButton
+                            label={`Order ${ord.id} (${ord.customer})`}
+                            endpoint={`/orders?id=${encodeURIComponent(ord.id)}&company=${ord.company || (isPanels ? 'AMBICA_PANELS' : 'AMBICA_ENGINEERS')}`}
+                            onDeleted={fetchOrders}
+                          />
                         </td>
                       </tr>
                     );

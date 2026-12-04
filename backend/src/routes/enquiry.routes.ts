@@ -10,6 +10,7 @@ import {
   assertCompanyAccess,
   canUserAccessCompany,
 } from '../middleware/auth.middleware';
+import { handleAdminEntityDelete } from './delete.helper';
 
 export const enquiryRouter = Router();
 
@@ -146,3 +147,11 @@ enquiryRouter.get('/:id/history', authMiddleware, async (req: AuthenticatedReque
     res.status(500).json({ error: err.message || 'Failed to fetch enquiry version history.' });
   }
 });
+
+enquiryRouter.delete('/', authMiddleware, requireRole(['ADMIN']), (req: AuthenticatedRequest, res: Response) =>
+  handleAdminEntityDelete(req, res, 'enquiries', 'ENQUIRY')
+);
+
+enquiryRouter.delete('/:id', authMiddleware, requireRole(['ADMIN']), (req: AuthenticatedRequest, res: Response) =>
+  handleAdminEntityDelete(req, res, 'enquiries', 'ENQUIRY')
+);

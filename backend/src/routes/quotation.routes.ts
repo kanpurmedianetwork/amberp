@@ -10,6 +10,7 @@ import {
   getReadCompanyScope,
   assertCompanyAccess,
 } from '../middleware/auth.middleware';
+import { handleAdminEntityDelete } from './delete.helper';
 
 export const quotationRouter = Router();
 
@@ -120,3 +121,11 @@ quotationRouter.get('/:id/history', authMiddleware, async (req: AuthenticatedReq
     res.status(500).json({ error: err.message || 'Failed to fetch quotation history.' });
   }
 });
+
+quotationRouter.delete('/', authMiddleware, requireRole(['ADMIN']), (req: AuthenticatedRequest, res: Response) =>
+  handleAdminEntityDelete(req, res, 'quotations', 'QUOTATION')
+);
+
+quotationRouter.delete('/:id', authMiddleware, requireRole(['ADMIN']), (req: AuthenticatedRequest, res: Response) =>
+  handleAdminEntityDelete(req, res, 'quotations', 'QUOTATION')
+);

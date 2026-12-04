@@ -8,6 +8,7 @@ import {
   getReadCompanyScope,
   getWriteCompanyEntity,
 } from '../middleware/auth.middleware';
+import { handleAdminEntityDelete } from './delete.helper';
 
 export const productRouter = Router();
 
@@ -61,3 +62,11 @@ productRouter.put('/:id', authMiddleware, requireRole(['ADMIN']), async (req: Au
     res.status(400).json({ error: err.message || 'Failed to update product.' });
   }
 });
+
+productRouter.delete('/', authMiddleware, requireRole(['ADMIN']), (req: AuthenticatedRequest, res: Response) =>
+  handleAdminEntityDelete(req, res, 'products', 'PRODUCT')
+);
+
+productRouter.delete('/:id', authMiddleware, requireRole(['ADMIN']), (req: AuthenticatedRequest, res: Response) =>
+  handleAdminEntityDelete(req, res, 'products', 'PRODUCT')
+);

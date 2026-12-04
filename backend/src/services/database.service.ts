@@ -989,4 +989,100 @@ export class DatabaseService {
     };
     await FirestoreService.syncRecord(targetCompany, 'docLogs', `${record.type}_${record.documentNo}`, record);
   }
+
+  public static async deleteEntityRecord(
+    collectionName: 'customers' | 'products' | 'enquiries' | 'orders' | 'quotations' | 'proformaInvoices',
+    id: string,
+    company?: CompanyEntity
+  ): Promise<{ id: string; company: CompanyEntity; deletedSummary: string }> {
+    await this.init();
+    const cleanTargetId = String(id || '').trim();
+    if (!cleanTargetId) {
+      throw new Error('Record ID is required.');
+    }
+
+    const targetCompany: CompanyEntity = company || resolveCompanyEntity(cleanTargetId);
+    let matchedKey: string | null = null;
+    let matchedData: any = null;
+
+    const direct = await FirestoreService.getRecord(targetCompany, collectionName, cleanTargetId);
+    if (direct) {
+      matchedKey = cleanTargetId;
+      matchedData = direct;
+    } else {
+      const records = await FirestoreService.getRecords(targetCompany, collectionName);
+      for (const [docKey, raw] of Object.entries(records)) {
+        if (!raw) continue;
+        const rawId = String(raw.id || docKey).trim();
+        if (rawId.toLowerCase() === cleanTargetId.toLowerCase() || docKey.toLowerCase() === cleanTargetId.toLowerCase()) {
+          matchedKey = docKey;
+          matchedData = raw;
+          break;
+        }
+      }
+    }
+
+    if (!matchedKey || !matchedData) {
+      throw new Error(`Record "${cleanTargetId}" not found in ${targetCompany}.`);
+    }
+
+    await FirestoreService.deleteRecord(targetCompany, collectionName, matchedKey);
+
+    const recordId = String(matchedData.id || cleanTargetId);
+    if (collectionName === 'quotations') {
+      await FirestoreService.deleteRecord(targetCompany, 'docLogs', `QUOTATION_${recordId}`).catch(() => {});
+    } else if (collectionName === 'proformaInvoices') {
+      await FirestoreService.deleteRecord(targetCompany, 'docLogs', `PI_${recordId}`).catch(() => {});
+    } else if (collectionName === 'orders') {
+      await FirestoreService.deleteRecord(targetCompany, 'docLogs', `ORDER_${recordId}`).catch(() => {});
+    }
+
+    const summary =
+      matchedData.name ||
+      matchedData.description ||
+      matchedData.customer ||
+      matchedData.documentNo ||
+      recordId;
+
+    return {
+      id: recordId,
+      company: targetCompany,
+      deletedSummary: String(summary),
+    };
+  }
+
+  public static async deleteDocLogEntry(
+    type: string,
+    documentNo: string,
+    company?: CompanyEntity
+  ): Promise<{ documentNo: string; company: CompanyEntity }> {
+    await this.init();
+    const cleanType = String(type || '').toUpperCase().trim();
+    const cleanNo = String(documentNo || '').trim();
+    if (!cleanType || !cleanNo) {
+      throw new Error('Document type and documentNo are required.');
+    }
+
+    const targetCompany: CompanyEntity = company || resolveCompanyEntity(cleanNo);
+    const keyCandidate = `${cleanType}_${cleanNo}`;
+    const direct = await FirestoreService.getRecord(targetCompany, 'docLogs', keyCandidate);
+    if (direct && !direct.auditType) {
+      await FirestoreService.deleteRecord(targetCompany, 'docLogs', keyCandidate);
+      return { documentNo: cleanNo, company: targetCompany };
+    }
+
+    const records = await FirestoreService.getRecords(targetCompany, 'docLogs');
+    for (const [docKey, raw] of Object.entries(records)) {
+      if (!raw || raw.auditType) continue;
+      if (
+        String(raw.type || '').toUpperCase() === cleanType &&
+        String(raw.documentNo || '').toLowerCase() === cleanNo.toLowerCase()
+      ) {
+        await FirestoreService.deleteRecord(targetCompany, 'docLogs', docKey);
+        return { documentNo: cleanNo, company: targetCompany };
+      }
+    }
+
+    throw new Error(`Document log "${cleanType} ${cleanNo}" not found in ${targetCompany}.`);
+  }
 }

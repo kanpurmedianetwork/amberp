@@ -4,6 +4,7 @@ import React, { useEffect, useState } from 'react';
 import { History, Search, Filter, Printer } from 'lucide-react';
 import { Header } from '../../components/layout/Header';
 import { CompanyTabs } from '../../components/common/CompanyTabs';
+import { AdminDeleteButton } from '../../components/common/AdminDeleteButton';
 import { apiRequest, getAuthenticatedDocumentUrl } from '../../lib/api';
 import { DocLogEntry, CompanyEntity } from '../../types';
 import { useCompany } from '../../lib/company-context';
@@ -213,6 +214,11 @@ export default function DocumentHistoryPage() {
                             <Printer className={`w-3.5 h-3.5 ${isPanels ? 'text-indigo-600' : 'text-orange-600'}`} />
                             <span>View & Print PDF</span>
                           </a>
+                          <AdminDeleteButton
+                            label={`${doc.type} Log ${doc.documentNo}`}
+                            endpoint={`/documents/history?type=${encodeURIComponent(doc.type)}&documentNo=${encodeURIComponent(doc.documentNo)}&company=${doc.company || (isPanels ? 'AMBICA_PANELS' : 'AMBICA_ENGINEERS')}`}
+                            onDeleted={fetchHistory}
+                          />
                         </td>
                       </tr>
                     );

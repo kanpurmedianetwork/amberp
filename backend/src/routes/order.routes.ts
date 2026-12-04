@@ -8,6 +8,7 @@ import {
   getWriteCompanyEntity,
   assertCompanyAccess,
 } from '../middleware/auth.middleware';
+import { handleAdminEntityDelete } from './delete.helper';
 
 export const orderRouter = Router();
 
@@ -38,3 +39,11 @@ orderRouter.post('/convert', authMiddleware, requireRole(['ADMIN', 'OPERATIONS']
     res.status(400).json({ error: err.message || 'Failed to convert enquiry to order.' });
   }
 });
+
+orderRouter.delete('/', authMiddleware, requireRole(['ADMIN']), (req: AuthenticatedRequest, res: Response) =>
+  handleAdminEntityDelete(req, res, 'orders', 'ORDER')
+);
+
+orderRouter.delete('/:id', authMiddleware, requireRole(['ADMIN']), (req: AuthenticatedRequest, res: Response) =>
+  handleAdminEntityDelete(req, res, 'orders', 'ORDER')
+);

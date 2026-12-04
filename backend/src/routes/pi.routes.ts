@@ -10,6 +10,7 @@ import {
   getReadCompanyScope,
   assertCompanyAccess,
 } from '../middleware/auth.middleware';
+import { handleAdminEntityDelete } from './delete.helper';
 
 export const piRouter = Router();
 
@@ -120,3 +121,11 @@ piRouter.get('/:id/history', authMiddleware, async (req: AuthenticatedRequest, r
     res.status(500).json({ error: err.message || 'Failed to fetch Proforma Invoice history.' });
   }
 });
+
+piRouter.delete('/', authMiddleware, requireRole(['ADMIN']), (req: AuthenticatedRequest, res: Response) =>
+  handleAdminEntityDelete(req, res, 'proformaInvoices', 'PI')
+);
+
+piRouter.delete('/:id', authMiddleware, requireRole(['ADMIN']), (req: AuthenticatedRequest, res: Response) =>
+  handleAdminEntityDelete(req, res, 'proformaInvoices', 'PI')
+);

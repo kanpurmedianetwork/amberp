@@ -5,6 +5,7 @@ import { useSearchParams } from 'next/navigation';
 import { FileText, Search, Plus, AlertCircle, CheckCircle, Printer, Edit, History } from 'lucide-react';
 import { Header } from '../../components/layout/Header';
 import { CompanyTabs } from '../../components/common/CompanyTabs';
+import { AdminDeleteButton } from '../../components/common/AdminDeleteButton';
 import { DocumentModal, DocumentModalTab } from '../../components/documents/DocumentModal';
 import { apiRequest, getAuthenticatedDocumentUrl } from '../../lib/api';
 import { Quotation, Enquiry, CompanyEntity } from '../../types';
@@ -313,6 +314,11 @@ function QuotationsContent() {
                             <Printer className={`w-3.5 h-3.5 ${isPanels ? 'text-indigo-600' : 'text-orange-600'}`} />
                             <span>Print / PDF</span>
                           </a>
+                          <AdminDeleteButton
+                            label={`Quotation ${q.id} (${q.customer})`}
+                            endpoint={`/quotations?id=${encodeURIComponent(q.id)}&company=${q.company || (isPanels ? 'AMBICA_PANELS' : 'AMBICA_ENGINEERS')}`}
+                            onDeleted={fetchQuotations}
+                          />
                         </td>
                       </tr>
                     );

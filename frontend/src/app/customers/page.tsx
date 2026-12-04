@@ -4,13 +4,14 @@ import React, { useEffect, useState } from 'react';
 import { Users, Search, Plus, Phone, Mail, MapPin, Building, AlertCircle, Check } from 'lucide-react';
 import { Header } from '../../components/layout/Header';
 import { CompanyTabs } from '../../components/common/CompanyTabs';
+import { AdminDeleteButton } from '../../components/common/AdminDeleteButton';
 import { apiRequest } from '../../lib/api';
 import { Customer, CompanyEntity } from '../../types';
 import { useAuth } from '../../lib/auth-context';
 import { useCompany } from '../../lib/company-context';
 
 export default function CustomersPage() {
-  const { canManageCustomers } = useAuth();
+  const { canManageCustomers, isAdmin } = useAuth();
   const { activeCompany, canSwitchCompany } = useCompany();
 
   const [selectedCompany, setSelectedCompany] = useState<CompanyEntity | 'ALL'>(activeCompany);
@@ -199,18 +200,19 @@ export default function CustomersPage() {
                   <th className="px-4 py-3">Location</th>
                   <th className="px-4 py-3">Phone</th>
                   <th className="px-4 py-3">Email</th>
+                  {isAdmin && <th className="px-4 py-3 text-right">Actions</th>}
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
                 {loading ? (
                   <tr>
-                    <td colSpan={7} className="px-4 py-8 text-center text-slate-400">
+                    <td colSpan={isAdmin ? 8 : 7} className="px-4 py-8 text-center text-slate-400">
                       Loading customers from PARTY_MASTER...
                     </td>
                   </tr>
                 ) : customers.length === 0 ? (
                   <tr>
-                    <td colSpan={7} className="px-4 py-8 text-center text-slate-400">
+                    <td colSpan={isAdmin ? 8 : 7} className="px-4 py-8 text-center text-slate-400">
                       No matching customers found for this scope.
                     </td>
                   </tr>
@@ -247,6 +249,15 @@ export default function CustomersPage() {
                         </td>
                         <td className="px-4 py-3 font-mono text-slate-700">{c.phone || '-'}</td>
                         <td className="px-4 py-3 text-slate-600 truncate max-w-xs">{c.email || '-'}</td>
+                        {isAdmin && (
+                          <td className="px-4 py-3 text-right whitespace-nowrap">
+                            <AdminDeleteButton
+                              label={`Customer ${c.id} (${c.name})`}
+                              endpoint={`/customers?id=${encodeURIComponent(c.id)}&company=${c.company || 'AMBICA_ENGINEERS'}`}
+                              onDeleted={() => fetchCustomers(search)}
+                            />
+                          </td>
+                        )}
                       </tr>
                     );
                   })

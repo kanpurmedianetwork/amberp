@@ -4,7 +4,13 @@ import { DatabaseService } from '../services/database.service';
 import { FirestoreService } from '../services/firestore.service';
 import { SequenceService } from '../services/sequence.service';
 import { IpApprovalService } from '../services/ip-approval.service';
-import { canUserAccessCompany, getReadCompanyScope, getWriteCompanyEntity } from '../middleware/auth.middleware';
+import {
+  canUserAccessCompany,
+  getReadCompanyScope,
+  getWriteCompanyEntity,
+  requireRole,
+} from '../middleware/auth.middleware';
+import { handleAdminEntityDelete } from '../routes/delete.helper';
 
 function createMockRes() {
   const res: any = {
@@ -196,6 +202,45 @@ async function runAcceptanceTests() {
     FirestoreService.deleteRecord('AMBICA_ENGINEERS', 'docLogs', 'TRUSTEDIP-test_ip_guard_ambicaengineers_in').catch(() => {}),
     FirestoreService.deleteRecord('AMBICA_ENGINEERS', 'docLogs', diffIpBlocked.approval.id).catch(() => {}),
   ]);
+
+  // Test 8: Admin-Only Record Deletion & Non-Admin RBAC Rejection
+  console.log('\n[TEST 8] Testing Admin-Only Record Deletion:');
+  const tempCust = await DatabaseService.saveCustomer({
+    name: '__TEST_DELETE_CUSTOMER__',
+    company: 'AMBICA_ENGINEERS',
+  });
+
+  const nonAdminRes = createMockRes();
+  let nonAdminNextCalled = false;
+  requireRole(['ADMIN'])({ user: salesUser } as any, nonAdminRes, () => {
+    nonAdminNextCalled = true;
+  });
+  if (nonAdminNextCalled || nonAdminRes.statusCode !== 403) {
+    throw new Error('FAILED: Non-ADMIN user passed requireRole([ADMIN]) delete guard!');
+  }
+  console.log('  ✓ Blocked non-ADMIN user from deleting records (403)');
+
+  const adminDelRes = createMockRes();
+  await handleAdminEntityDelete(
+    {
+      params: { id: tempCust.id },
+      query: { company: 'AMBICA_ENGINEERS' },
+      headers: {},
+      socket: {},
+      user: mohitUser,
+    } as any,
+    adminDelRes,
+    'customers',
+    'CUSTOMER'
+  );
+  if (adminDelRes.statusCode !== 200 || !adminDelRes.body?.deleted) {
+    throw new Error(`FAILED: ADMIN delete failed: ${JSON.stringify(adminDelRes.body)}`);
+  }
+  const deletedLookup = await DatabaseService.getCustomerById(tempCust.id, 'AMBICA_ENGINEERS');
+  if (deletedLookup !== null) {
+    throw new Error('FAILED: Deleted customer still exists in Cloud Firestore!');
+  }
+  console.log(`  ✓ ADMIN deleted temporary customer ${tempCust.id} and verified removal from Firestore`);
 
   console.log('\n================================================================');
   console.log(' ALL HARDENED ACCESS & DUAL-DB CHECKS PASSED!');

@@ -4,10 +4,13 @@ import path from 'path';
 import os from 'os';
 import { DatabaseService } from '../services/database.service';
 import { DocumentService } from '../services/document.service';
+import { AuditService } from '../services/audit.service';
 import {
   authMiddleware,
+  requireRole,
   AuthenticatedRequest,
   getReadCompanyScope,
+  getWriteCompanyEntity,
   assertCompanyAccess,
   canUserAccessCompany,
 } from '../middleware/auth.middleware';
@@ -53,6 +56,37 @@ documentRouter.get('/history', authMiddleware, async (req: AuthenticatedRequest,
     res.json({ documents: entries });
   } catch (err: any) {
     res.status(500).json({ error: err.message || 'Failed to fetch document history.' });
+  }
+});
+
+documentRouter.delete('/history', authMiddleware, requireRole(['ADMIN']), async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const type = String(req.query.type || req.body?.type || '').trim();
+    const documentNo = String(req.query.documentNo || req.body?.documentNo || '').trim();
+    if (!type || !documentNo) {
+      return res.status(400).json({ error: 'Both type and documentNo are required.' });
+    }
+    const company = getWriteCompanyEntity(req, res, req.query.company || req.body?.company || documentNo);
+    if (!company) return;
+
+    const result = await DatabaseService.deleteDocLogEntry(type, documentNo, company);
+    const ip = AuditService.getClientIp(req);
+    const userAgent = (req.headers['user-agent'] as string) || 'Unknown Device';
+    const entityType = type.toUpperCase() === 'ORDER' ? 'ORDER' : type.toUpperCase() === 'PI' ? 'PI' : 'QUOTATION';
+    AuditService.recordEdit({
+      user: req.user!,
+      ip,
+      action: 'DELETE',
+      entityType,
+      entityId: result.documentNo,
+      details: `Admin deleted Document Log (${type.toUpperCase()}) ${result.documentNo} [${result.company}]`,
+      userAgent,
+      company: result.company,
+    }).catch(() => {});
+
+    res.json({ deleted: true, ...result, message: `Document log ${result.documentNo} deleted.` });
+  } catch (err: any) {
+    res.status(400).json({ error: err.message || 'Failed to delete document log entry.' });
   }
 });
 
