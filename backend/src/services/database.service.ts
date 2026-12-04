@@ -45,9 +45,16 @@ export class DatabaseService {
     return list;
   }
 
-  public static async init(): Promise<void> {
+  public static async init(company?: CompanyEntity | 'ALL'): Promise<void> {
+    if (company === 'AMBICA_PANELS') {
+      if (FirestoreService.isConfigured('AMBICA_PANELS')) {
+        await FirestoreService.init('AMBICA_PANELS');
+      }
+      return;
+    }
+
     await FirestoreService.init('AMBICA_ENGINEERS');
-    if (FirestoreService.isConfigured('AMBICA_PANELS')) {
+    if (company === 'ALL' && FirestoreService.isConfigured('AMBICA_PANELS')) {
       await FirestoreService.init('AMBICA_PANELS');
     }
   }
@@ -56,7 +63,7 @@ export class DatabaseService {
   // DASHBOARD STATS
   // ==========================================
   public static async getDashboardStats(company?: CompanyEntity | 'ALL'): Promise<DashboardStats> {
-    await this.init();
+    await this.init(company);
     const [customers, products, enquiries, orders, quotations, pis] = await Promise.all([
       this.getCustomers(undefined, company),
       this.getProducts(undefined, false, company),
@@ -69,15 +76,13 @@ export class DatabaseService {
     const targetCompany: CompanyEntity = company && company !== 'ALL' ? company : 'AMBICA_ENGINEERS';
     const profile = getCompanyProfile(targetCompany);
 
-    const [tEnq, tOrd, tQuo, tPI] =
-      company === targetCompany
-        ? [enquiries, orders, quotations, pis]
-        : await Promise.all([
-            this.getEnquiries(undefined, undefined, targetCompany),
-            this.getOrders(undefined, targetCompany),
-            this.getQuotations(undefined, targetCompany),
-            this.getPIs(undefined, targetCompany),
-          ]);
+    const belongsToTarget = <T extends { id: string; company?: CompanyEntity }>(item: T) =>
+      (item.company || resolveCompanyEntity(item.id)) === targetCompany;
+
+    const tEnq = company === targetCompany ? enquiries : enquiries.filter(belongsToTarget);
+    const tOrd = company === targetCompany ? orders : orders.filter(belongsToTarget);
+    const tQuo = company === targetCompany ? quotations : quotations.filter(belongsToTarget);
+    const tPI = company === targetCompany ? pis : pis.filter(belongsToTarget);
 
     let maxEnq = 0;
     tEnq.forEach((e) => {

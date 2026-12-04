@@ -85,10 +85,12 @@ export default function CustomersPage() {
   }, [search, selectedCompany]);
 
   useEffect(() => {
-    apiRequest<{ customers: Customer[] }>('/customers')
-      .then((res) => setAllCustomers(res.customers))
-      .catch(() => {});
-  }, []);
+    if (canSwitchCompany && selectedCompany !== 'ALL' && allCustomers.length === 0) {
+      apiRequest<{ customers: Customer[] }>('/customers')
+        .then((res) => setAllCustomers(res.customers))
+        .catch(() => {});
+    }
+  }, [canSwitchCompany]);
 
   const openCreateModal = () => {
     setModalError('');

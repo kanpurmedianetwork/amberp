@@ -1,4 +1,9 @@
-const API_BASE = '/api';
+const rawPublicApi = process.env.NEXT_PUBLIC_API_URL || '';
+const API_BASE = rawPublicApi
+  ? rawPublicApi.replace(/\/+$/, '').endsWith('/api')
+    ? rawPublicApi.replace(/\/+$/, '')
+    : `${rawPublicApi.replace(/\/+$/, '')}/api`
+  : '/api';
 
 export class ApiError extends Error {
   status: number;
@@ -24,13 +29,14 @@ export function getAuthenticatedDocumentUrl(rawUrl: string): string {
   if (!rawUrl.startsWith('/api/documents/') && !rawUrl.startsWith('/documents/')) {
     return rawUrl;
   }
-  const normalized = rawUrl.startsWith('/documents/') ? `/api${rawUrl}` : rawUrl;
+  const relativePath = rawUrl.startsWith('/api/') ? rawUrl.slice(4) : rawUrl;
+  const fullUrl = `${API_BASE}${relativePath}`;
   const token = getStoredToken();
-  if (!token || normalized.includes('token=')) {
-    return normalized;
+  if (!token || fullUrl.includes('token=')) {
+    return fullUrl;
   }
-  const separator = normalized.includes('?') ? '&' : '?';
-  return `${normalized}${separator}token=${encodeURIComponent(token)}`;
+  const separator = fullUrl.includes('?') ? '&' : '?';
+  return `${fullUrl}${separator}token=${encodeURIComponent(token)}`;
 }
 
 export async function apiRequest<T = any>(

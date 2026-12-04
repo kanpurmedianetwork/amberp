@@ -45,7 +45,7 @@ export default function ProductsPage() {
       const res = await apiRequest<{ products: Product[] }>(`/products?${params.toString()}`);
       setProducts(res.products);
 
-      if (selectedCompany === 'ALL' && !search && !activeOnly) {
+      if ((selectedCompany === 'ALL' || !canSwitchCompany) && !search && !activeOnly) {
         setAllProducts(res.products);
       }
     } catch (err: any) {
@@ -60,10 +60,12 @@ export default function ProductsPage() {
   }, [search, activeOnly, selectedCompany]);
 
   useEffect(() => {
-    apiRequest<{ products: Product[] }>('/products')
-      .then((res) => setAllProducts(res.products))
-      .catch(() => {});
-  }, []);
+    if (canSwitchCompany && selectedCompany !== 'ALL' && allProducts.length === 0) {
+      apiRequest<{ products: Product[] }>('/products')
+        .then((res) => setAllProducts(res.products))
+        .catch(() => {});
+    }
+  }, [canSwitchCompany]);
 
   const handleCreateProduct = async (e: React.FormEvent) => {
     e.preventDefault();

@@ -16,7 +16,7 @@ function PIContent() {
   const searchParams = useSearchParams();
   const orderParam = searchParams.get('order');
   const { canGeneratePI } = useAuth();
-  const { activeCompany } = useCompany();
+  const { activeCompany, canSwitchCompany } = useCompany();
 
   const [selectedCompany, setSelectedCompany] = useState<CompanyEntity | 'ALL'>(activeCompany);
   const [pis, setPis] = useState<ProformaInvoice[]>([]);
@@ -64,7 +64,7 @@ function PIContent() {
       const res = await apiRequest<{ pis: ProformaInvoice[] }>(`/pi?${params.toString()}`);
       setPis(res.pis);
 
-      if (selectedCompany === 'ALL' && !search) {
+      if ((selectedCompany === 'ALL' || !canSwitchCompany) && !search) {
         setAllPIs(res.pis);
       }
     } catch (err: any) {
@@ -79,14 +79,20 @@ function PIContent() {
   }, [search, selectedCompany]);
 
   useEffect(() => {
-    apiRequest<{ pis: ProformaInvoice[] }>('/pi')
-      .then((res) => setAllPIs(res.pis))
-      .catch(() => {});
+    if (canSwitchCompany && selectedCompany !== 'ALL' && allPIs.length === 0) {
+      apiRequest<{ pis: ProformaInvoice[] }>('/pi')
+        .then((res) => setAllPIs(res.pis))
+        .catch(() => {});
+    }
+  }, [canSwitchCompany]);
 
-    apiRequest<{ orders: Order[] }>('/orders')
-      .then((res) => setOrders(res.orders))
-      .catch(() => {});
-  }, []);
+  useEffect(() => {
+    if (showModal && orders.length === 0) {
+      apiRequest<{ orders: Order[] }>('/orders')
+        .then((res) => setOrders(res.orders))
+        .catch(() => {});
+    }
+  }, [showModal, orders.length]);
 
   useEffect(() => {
     if (orderParam) {

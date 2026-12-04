@@ -96,8 +96,8 @@ app.use((err: any, req: express.Request, res: express.Response, next: express.Ne
 // Initialize Services and Start Server
 async function startServer() {
   try {
-    console.log('Initializing Ambica ERP Dual-Database Services...');
-    await DatabaseService.init();
+    console.log('Initializing Ambica ERP Primary Database Service...');
+    await DatabaseService.init('AMBICA_ENGINEERS');
     const dbStatus = await FirestoreService.getDatabaseStatus();
     console.log(
       `[DB:AMBICA_ENGINEERS] project=${dbStatus.AMBICA_ENGINEERS.projectId || 'unset'} connected=${dbStatus.AMBICA_ENGINEERS.connected}`

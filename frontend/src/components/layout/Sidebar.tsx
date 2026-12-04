@@ -50,7 +50,7 @@ export function Sidebar() {
     closeMobileMenu();
   }, [pathname]);
 
-  // Poll pending IP approval badge for Admin (Mohit)
+  // Poll pending IP approval badge for Admin (Mohit) every 30s without hammering on every route transition
   useEffect(() => {
     if (!isAdmin) return;
     let active = true;
@@ -62,12 +62,12 @@ export function Sidebar() {
         .catch(() => {});
     };
     fetchPending();
-    const interval = setInterval(fetchPending, 15000);
+    const interval = setInterval(fetchPending, 30000);
     return () => {
       active = false;
       clearInterval(interval);
     };
-  }, [isAdmin, pathname]);
+  }, [isAdmin]);
 
   const getRoleBadgeColor = (role?: string) => {
     switch (role) {

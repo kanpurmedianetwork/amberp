@@ -10,7 +10,7 @@ import { DocLogEntry, CompanyEntity } from '../../types';
 import { useCompany } from '../../lib/company-context';
 
 export default function DocumentHistoryPage() {
-  const { activeCompany } = useCompany();
+  const { activeCompany, canSwitchCompany } = useCompany();
   const [selectedCompany, setSelectedCompany] = useState<CompanyEntity | 'ALL'>(activeCompany);
   const [documents, setDocuments] = useState<DocLogEntry[]>([]);
   const [allDocs, setAllDocs] = useState<DocLogEntry[]>([]);
@@ -34,7 +34,7 @@ export default function DocumentHistoryPage() {
       const res = await apiRequest<{ documents: DocLogEntry[] }>(`/documents/history?${params.toString()}`);
       setDocuments(res.documents);
 
-      if (selectedCompany === 'ALL' && !search && !typeFilter) {
+      if ((selectedCompany === 'ALL' || !canSwitchCompany) && !search && !typeFilter) {
         setAllDocs(res.documents);
       }
     } catch (err) {
@@ -49,10 +49,12 @@ export default function DocumentHistoryPage() {
   }, [search, typeFilter, selectedCompany]);
 
   useEffect(() => {
-    apiRequest<{ documents: DocLogEntry[] }>('/documents/history')
-      .then((res) => setAllDocs(res.documents))
-      .catch(() => {});
-  }, []);
+    if (canSwitchCompany && selectedCompany !== 'ALL' && allDocs.length === 0) {
+      apiRequest<{ documents: DocLogEntry[] }>('/documents/history')
+        .then((res) => setAllDocs(res.documents))
+        .catch(() => {});
+    }
+  }, [canSwitchCompany]);
 
   const countEngineers = allDocs.filter(
     (d) => d.company === 'AMBICA_ENGINEERS' || (!d.company && !d.documentNo.includes('AP'))

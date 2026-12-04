@@ -41,39 +41,9 @@ export class AuditService {
       console.warn('[AuditService] Storage load error (using memory cache):', e.message);
     }
 
-    // 2. Load and merge persistent audit logs from configured Cloud Firestore DBs
+    // 2. Load and merge persistent audit logs from primary Cloud Firestore DB (Panels loaded lazily)
     try {
-      const companies: CompanyEntity[] = ['AMBICA_ENGINEERS'];
-      if (FirestoreService.isConfigured('AMBICA_PANELS')) {
-        companies.push('AMBICA_PANELS');
-      }
-      for (const comp of companies) {
-        const firestoreLogs = await FirestoreService.getAuditLogsFromDocLogs(comp);
-        if (firestoreLogs.logins.length > 0 || firestoreLogs.exports.length > 0 || firestoreLogs.edits.length > 0) {
-          const loginMap = new Map<string, LoginLogEntry>();
-          this.loginLogs.forEach((l) => loginMap.set(l.id, l));
-          firestoreLogs.logins.forEach((l) => loginMap.set(l.id, l as LoginLogEntry));
-          this.loginLogs = Array.from(loginMap.values()).sort(
-            (a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime()
-          );
-
-          const exportMap = new Map<string, ExportLogEntry>();
-          this.exportLogs.forEach((l) => exportMap.set(l.id, l));
-          firestoreLogs.exports.forEach((l) => exportMap.set(l.id, l as ExportLogEntry));
-          this.exportLogs = Array.from(exportMap.values()).sort(
-            (a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime()
-          );
-
-          const editMap = new Map<string, EditLogEntry>();
-          this.editLogs.forEach((l) => editMap.set(l.id, l));
-          firestoreLogs.edits.forEach((l) => editMap.set(l.id, l as EditLogEntry));
-          this.editLogs = Array.from(editMap.values()).sort(
-            (a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime()
-          );
-
-          this.saveToDisk();
-        }
-      }
+      await this.refreshFromCloud('AMBICA_ENGINEERS');
     } catch (err: any) {
       console.warn('[AuditService] Cloud Firestore audit load notice:', err.message);
     }
@@ -240,14 +210,17 @@ export class AuditService {
     return entry;
   }
 
-  public static async refreshFromCloud(): Promise<void> {
+  public static async refreshFromCloud(company: CompanyEntity | 'ALL' = 'AMBICA_ENGINEERS'): Promise<void> {
     try {
-      const companies: CompanyEntity[] = ['AMBICA_ENGINEERS'];
-      if (FirestoreService.isConfigured('AMBICA_PANELS')) {
-        companies.push('AMBICA_PANELS');
-      }
-      for (const comp of companies) {
-        const firestoreLogs = await FirestoreService.getAuditLogsFromDocLogs(comp);
+      const companies: CompanyEntity[] =
+        company === 'AMBICA_PANELS'
+          ? ['AMBICA_PANELS']
+          : company === 'ALL'
+          ? ['AMBICA_ENGINEERS', 'AMBICA_PANELS']
+          : ['AMBICA_ENGINEERS'];
+      const activeCompanies = companies.filter((c) => c === 'AMBICA_ENGINEERS' || FirestoreService.isConfigured(c));
+      const allResults = await Promise.all(activeCompanies.map((comp) => FirestoreService.getAuditLogsFromDocLogs(comp)));
+      for (const firestoreLogs of allResults) {
         if (firestoreLogs.logins.length > 0 || firestoreLogs.exports.length > 0 || firestoreLogs.edits.length > 0) {
           const loginMap = new Map<string, LoginLogEntry>();
           this.loginLogs.forEach((l) => loginMap.set(l.id, l));
@@ -278,7 +251,7 @@ export class AuditService {
 
   public static async getExportLogs(company?: CompanyEntity | 'ALL'): Promise<ExportLogEntry[]> {
     await this.init();
-    await this.refreshFromCloud();
+    await this.refreshFromCloud(company);
     if (company && company !== 'ALL') {
       return this.exportLogs.filter((l) => {
         if (l.company) return l.company === company;
@@ -291,7 +264,7 @@ export class AuditService {
 
   public static async getLoginLogs(company?: CompanyEntity | 'ALL'): Promise<LoginLogEntry[]> {
     await this.init();
-    await this.refreshFromCloud();
+    await this.refreshFromCloud(company);
     if (company && company !== 'ALL') {
       return this.loginLogs.filter((l) => !l.company || l.company === company);
     }
@@ -300,7 +273,7 @@ export class AuditService {
 
   public static async getEditLogs(search?: string, entityType?: string, company?: CompanyEntity | 'ALL'): Promise<EditLogEntry[]> {
     await this.init();
-    await this.refreshFromCloud();
+    await this.refreshFromCloud(company);
     let logs = this.editLogs;
     if (entityType && entityType !== 'ALL') {
       logs = logs.filter((l) => l.entityType.toUpperCase() === entityType.toUpperCase());
@@ -328,11 +301,12 @@ export class AuditService {
 
   public static async getAuditStats(company?: CompanyEntity | 'ALL'): Promise<AuditStats> {
     await this.init();
-    await this.refreshFromCloud();
 
-    const exports = await this.getExportLogs(company);
-    const logins = await this.getLoginLogs(company);
-    const edits = await this.getEditLogs(undefined, undefined, company);
+    const [exports, logins, edits] = await Promise.all([
+      this.getExportLogs(company),
+      this.getLoginLogs(company),
+      this.getEditLogs(undefined, undefined, company),
+    ]);
 
     const uniqueIps = new Set<string>();
     logins.forEach((l) => uniqueIps.add(l.ipAddress));

@@ -16,7 +16,7 @@ function OrdersContent() {
   const searchParams = useSearchParams();
   const convertEnquiryId = searchParams.get('convert');
   const { canConvertOrder, canGeneratePI } = useAuth();
-  const { activeCompany } = useCompany();
+  const { activeCompany, canSwitchCompany } = useCompany();
 
   const [selectedCompany, setSelectedCompany] = useState<CompanyEntity | 'ALL'>(activeCompany);
   const [orders, setOrders] = useState<Order[]>([]);
@@ -49,7 +49,7 @@ function OrdersContent() {
       const res = await apiRequest<{ orders: Order[] }>(`/orders?${params.toString()}`);
       setOrders(res.orders);
 
-      if (selectedCompany === 'ALL' && !search) {
+      if ((selectedCompany === 'ALL' || !canSwitchCompany) && !search) {
         setAllOrders(res.orders);
       }
     } catch (err: any) {
@@ -64,14 +64,20 @@ function OrdersContent() {
   }, [search, selectedCompany]);
 
   useEffect(() => {
-    apiRequest<{ orders: Order[] }>('/orders')
-      .then((res) => setAllOrders(res.orders))
-      .catch(() => {});
+    if (canSwitchCompany && selectedCompany !== 'ALL' && allOrders.length === 0) {
+      apiRequest<{ orders: Order[] }>('/orders')
+        .then((res) => setAllOrders(res.orders))
+        .catch(() => {});
+    }
+  }, [canSwitchCompany]);
 
-    apiRequest<{ enquiries: Enquiry[] }>('/enquiries')
-      .then((res) => setEnquiries(res.enquiries))
-      .catch(() => {});
-  }, []);
+  useEffect(() => {
+    if (showConvertModal && enquiries.length === 0) {
+      apiRequest<{ enquiries: Enquiry[] }>('/enquiries')
+        .then((res) => setEnquiries(res.enquiries))
+        .catch(() => {});
+    }
+  }, [showConvertModal, enquiries.length]);
 
   useEffect(() => {
     if (convertEnquiryId) {

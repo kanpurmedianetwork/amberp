@@ -14,7 +14,7 @@ import { useCompany } from '../../lib/company-context';
 
 export default function EnquiriesPage() {
   const { canCreateEnquiry, canGenerateQuotation, canConvertOrder } = useAuth();
-  const { activeCompany } = useCompany();
+  const { activeCompany, canSwitchCompany } = useCompany();
   const [selectedCompany, setSelectedCompany] = useState<CompanyEntity | 'ALL'>(activeCompany);
   const [enquiries, setEnquiries] = useState<Enquiry[]>([]);
   const [allEnquiries, setAllEnquiries] = useState<Enquiry[]>([]);
@@ -57,7 +57,7 @@ export default function EnquiriesPage() {
       setEnquiries(res.enquiries);
 
       // Fetch unfiltered for counts if needed
-      if (selectedCompany === 'ALL' && !search && !statusFilter) {
+      if ((selectedCompany === 'ALL' || !canSwitchCompany) && !search && !statusFilter) {
         setAllEnquiries(res.enquiries);
       }
     } catch (err) {
@@ -71,12 +71,14 @@ export default function EnquiriesPage() {
     fetchEnquiries();
   }, [search, statusFilter, selectedCompany]);
 
-  // Keep a baseline count for tabs
+  // Keep a baseline count for multi-company tabs only when needed
   useEffect(() => {
-    apiRequest<{ enquiries: Enquiry[] }>('/enquiries')
-      .then((res) => setAllEnquiries(res.enquiries))
-      .catch(() => {});
-  }, []);
+    if (canSwitchCompany && selectedCompany !== 'ALL' && allEnquiries.length === 0) {
+      apiRequest<{ enquiries: Enquiry[] }>('/enquiries')
+        .then((res) => setAllEnquiries(res.enquiries))
+        .catch(() => {});
+    }
+  }, [canSwitchCompany]);
 
   const countEngineers = allEnquiries.filter(
     (e) => e.company === 'AMBICA_ENGINEERS' || (!e.company && !e.id.includes('AP'))

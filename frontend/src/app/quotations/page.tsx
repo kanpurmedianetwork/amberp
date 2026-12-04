@@ -16,7 +16,7 @@ function QuotationsContent() {
   const searchParams = useSearchParams();
   const enqParam = searchParams.get('enquiry');
   const { canGenerateQuotation } = useAuth();
-  const { activeCompany } = useCompany();
+  const { activeCompany, canSwitchCompany } = useCompany();
 
   const [selectedCompany, setSelectedCompany] = useState<CompanyEntity | 'ALL'>(activeCompany);
   const [quotations, setQuotations] = useState<Quotation[]>([]);
@@ -64,7 +64,7 @@ function QuotationsContent() {
       const res = await apiRequest<{ quotations: Quotation[] }>(`/quotations?${params.toString()}`);
       setQuotations(res.quotations);
 
-      if (selectedCompany === 'ALL' && !search) {
+      if ((selectedCompany === 'ALL' || !canSwitchCompany) && !search) {
         setAllQuotations(res.quotations);
       }
     } catch (err: any) {
@@ -79,14 +79,20 @@ function QuotationsContent() {
   }, [search, selectedCompany]);
 
   useEffect(() => {
-    apiRequest<{ quotations: Quotation[] }>('/quotations')
-      .then((res) => setAllQuotations(res.quotations))
-      .catch(() => {});
+    if (canSwitchCompany && selectedCompany !== 'ALL' && allQuotations.length === 0) {
+      apiRequest<{ quotations: Quotation[] }>('/quotations')
+        .then((res) => setAllQuotations(res.quotations))
+        .catch(() => {});
+    }
+  }, [canSwitchCompany]);
 
-    apiRequest<{ enquiries: Enquiry[] }>('/enquiries')
-      .then((res) => setEnquiries(res.enquiries))
-      .catch(() => {});
-  }, []);
+  useEffect(() => {
+    if (showModal && enquiries.length === 0) {
+      apiRequest<{ enquiries: Enquiry[] }>('/enquiries')
+        .then((res) => setEnquiries(res.enquiries))
+        .catch(() => {});
+    }
+  }, [showModal, enquiries.length]);
 
   useEffect(() => {
     if (enqParam) {

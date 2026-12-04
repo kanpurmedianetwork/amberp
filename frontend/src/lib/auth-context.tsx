@@ -110,18 +110,19 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [checkingApproval, setCheckingApproval] = useState(false);
   const pendingTokenRef = useRef<string | null>(null);
   const pendingEmailRef = useRef<string>('');
+  const inFlightVerifyRef = useRef<{ token: string; promise: Promise<boolean> } | null>(null);
+  const lastVerifiedRef = useRef<{ email: string; at: number } | null>(null);
 
   const clearSession = (signOutFirebase = true) => {
     if (signOutFirebase) {
       fbSignOut(auth).catch(() => {});
-    }
-    setToken(null);
-    setUser(null);
-    if (signOutFirebase) {
       setPendingApproval(null);
       pendingTokenRef.current = null;
       pendingEmailRef.current = '';
+      lastVerifiedRef.current = null;
     }
+    setToken(null);
+    setUser(null);
     if (typeof window !== 'undefined') {
       localStorage.removeItem('ambica_token');
       localStorage.removeItem('ambica_user');
@@ -129,62 +130,77 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   };
 
   const establishVerifiedSession = async (idToken: string, fbEmail: string): Promise<boolean> => {
-    let sessionToken = idToken;
-    let verifiedProfile: UserProfile | null = null;
+    if (inFlightVerifyRef.current && inFlightVerifyRef.current.token === idToken) {
+      return inFlightVerifyRef.current.promise;
+    }
 
-    try {
-      const res = await apiRequest<{ token: string; user: UserProfile }>('/auth/verify', {
-        method: 'POST',
-        body: JSON.stringify({ idToken }),
-      });
-      if (res.token) sessionToken = res.token;
-      if (res.user) verifiedProfile = res.user;
-    } catch (err: any) {
-      if (err instanceof ApiError && err.status === 403 && err.data?.approvalRequired) {
-        pendingTokenRef.current = idToken;
-        pendingEmailRef.current = err.data.email || fbEmail;
-        clearSession(false);
-        setPendingApproval({
-          approvalId: err.data.approvalId || '',
-          email: err.data.email || fbEmail,
-          name: err.data.name,
-          requestedIp: err.data.requestedIp || 'Unknown',
-          knownIps: Array.isArray(err.data.knownIps) ? err.data.knownIps : [],
-          status: err.data.status === 'REJECTED' ? 'REJECTED' : 'PENDING',
-          message: err.message || 'Login from a new IP address requires Admin approval.',
+    const verifyPromise = (async (): Promise<boolean> => {
+      let sessionToken = idToken;
+      let verifiedProfile: UserProfile | null = null;
+
+      try {
+        const res = await apiRequest<{ token: string; user: UserProfile }>('/auth/verify', {
+          method: 'POST',
+          body: JSON.stringify({ idToken }),
         });
-        return false;
+        if (res.token) sessionToken = res.token;
+        if (res.user) verifiedProfile = res.user;
+      } catch (err: any) {
+        if (err instanceof ApiError && err.status === 403 && err.data?.approvalRequired) {
+          pendingTokenRef.current = idToken;
+          pendingEmailRef.current = err.data.email || fbEmail;
+          clearSession(false);
+          setPendingApproval({
+            approvalId: err.data.approvalId || '',
+            email: err.data.email || fbEmail,
+            name: err.data.name,
+            requestedIp: err.data.requestedIp || 'Unknown',
+            knownIps: Array.isArray(err.data.knownIps) ? err.data.knownIps : [],
+            status: err.data.status === 'REJECTED' ? 'REJECTED' : 'PENDING',
+            message: err.message || 'Login from a new IP address requires Admin approval.',
+          });
+          return false;
+        }
+
+        if (err instanceof ApiError && (err.status === 401 || err.status === 403)) {
+          clearSession(true);
+          throw new Error(err.message || 'Account is not authorized to access Ambica ERP.');
+        }
+
+        verifiedProfile = resolveLocalAuthorizedProfile(fbEmail);
+        if (!verifiedProfile) {
+          clearSession(true);
+          throw new Error(`Unauthorized: Account ${fbEmail} is not permitted.`);
+        }
       }
 
-      if (err instanceof ApiError && (err.status === 401 || err.status === 403)) {
-        clearSession(true);
-        throw new Error(err.message || 'Account is not authorized to access Ambica ERP.');
-      }
-
-      verifiedProfile = resolveLocalAuthorizedProfile(fbEmail);
       if (!verifiedProfile) {
         clearSession(true);
         throw new Error(`Unauthorized: Account ${fbEmail} is not permitted.`);
       }
-    }
 
-    if (!verifiedProfile) {
-      clearSession(true);
-      throw new Error(`Unauthorized: Account ${fbEmail} is not permitted.`);
-    }
+      lastVerifiedRef.current = { email: verifiedProfile.email.toLowerCase(), at: Date.now() };
+      setPendingApproval(null);
+      pendingTokenRef.current = null;
+      pendingEmailRef.current = '';
+      setToken(sessionToken);
+      setUser(verifiedProfile);
+      if (typeof window !== 'undefined') {
+        localStorage.setItem('ambica_token', sessionToken);
+        localStorage.setItem('ambica_user', JSON.stringify(verifiedProfile));
+      }
 
-    setPendingApproval(null);
-    pendingTokenRef.current = null;
-    pendingEmailRef.current = '';
-    setToken(sessionToken);
-    setUser(verifiedProfile);
-    if (typeof window !== 'undefined') {
-      localStorage.setItem('ambica_token', sessionToken);
-      localStorage.setItem('ambica_user', JSON.stringify(verifiedProfile));
-    }
+      return true;
+    })();
 
-    apiRequest('/auth/session', { method: 'POST' }).catch(() => {});
-    return true;
+    inFlightVerifyRef.current = { token: idToken, promise: verifyPromise };
+    try {
+      return await verifyPromise;
+    } finally {
+      if (inFlightVerifyRef.current?.token === idToken) {
+        inFlightVerifyRef.current = null;
+      }
+    }
   };
 
   const recheckIpApproval = async () => {
@@ -209,40 +225,22 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
   };
 
-  // Listen to Firebase Auth state and re-hydrate against backend /auth/me or /auth/verify
   useEffect(() => {
-    let unsubscribe = () => {};
-    try {
-      unsubscribe = onAuthStateChanged(auth, async (fbUser: FirebaseUser | null) => {
-        if (fbUser && fbUser.email) {
-          try {
-            const idToken = await fbUser.getIdToken();
-            await establishVerifiedSession(idToken, fbUser.email);
-          } catch (e) {
-            console.warn('Auth state rejection:', e);
-          } finally {
-            setIsLoading(false);
-          }
-          return;
-        }
-
-        setIsLoading(false);
-      });
-    } catch (err) {
-      console.warn('Firebase auth listener init notice:', err);
-      setIsLoading(false);
-    }
-
+    let hydratedEmail = '';
     const savedToken = localStorage.getItem('ambica_token');
     const savedUser = localStorage.getItem('ambica_user');
 
+    // Hydrate cached session immediately so pages fetch data without waiting on Firebase Auth handshake
     if (savedToken && savedUser) {
       try {
         const parsed = JSON.parse(savedUser) as UserProfile;
         const resolved = resolveLocalAuthorizedProfile(parsed.email || '');
         if (resolved) {
+          hydratedEmail = resolved.email.toLowerCase();
           setToken(savedToken);
           setUser({ ...resolved, ...parsed, role: resolved.role, allowedCompanies: resolved.allowedCompanies });
+          setIsLoading(false);
+
           apiRequest<{ user: UserProfile }>('/auth/me')
             .then((res) => {
               if (res.user) {
@@ -268,6 +266,40 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       } catch {
         clearSession(true);
       }
+    }
+
+    let unsubscribe = () => {};
+    try {
+      unsubscribe = onAuthStateChanged(auth, async (fbUser: FirebaseUser | null) => {
+        if (fbUser && fbUser.email) {
+          const normFbEmail = fbUser.email.toLowerCase().trim();
+          // Skip redundant /auth/verify if already hydrated from localStorage or verified seconds ago
+          const recentlyVerified =
+            lastVerifiedRef.current &&
+            lastVerifiedRef.current.email === normFbEmail &&
+            Date.now() - lastVerifiedRef.current.at < 30_000;
+
+          if (hydratedEmail === normFbEmail || recentlyVerified) {
+            setIsLoading(false);
+            return;
+          }
+
+          try {
+            const idToken = await fbUser.getIdToken();
+            await establishVerifiedSession(idToken, normFbEmail);
+          } catch (e) {
+            console.warn('Auth state rejection:', e);
+          } finally {
+            setIsLoading(false);
+          }
+          return;
+        }
+
+        setIsLoading(false);
+      });
+    } catch (err) {
+      console.warn('Firebase auth listener init notice:', err);
+      setIsLoading(false);
     }
 
     return () => unsubscribe();

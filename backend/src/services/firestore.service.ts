@@ -28,11 +28,44 @@ type DbHandle =
   | { kind: 'client'; db: Firestore }
   | { kind: 'admin'; db: AdminFirestore };
 
+const CACHE_TTL_MS = 45 * 1000;
+
 export class FirestoreService {
   private static handles: Partial<Record<CompanyEntity, DbHandle>> = {};
   private static initPromises: Partial<Record<CompanyEntity, Promise<DbHandle | null>>> = {};
   private static initErrors: Partial<Record<CompanyEntity, string>> = {};
   private static warnLogged: Partial<Record<CompanyEntity, boolean>> = {};
+
+  private static collectionCache = new Map<string, { data: Record<string, any>; expiresAt: number }>();
+  private static inFlightCollections = new Map<string, Promise<Record<string, any>>>();
+  private static recordCache = new Map<string, { data: any; expiresAt: number }>();
+
+  private static getCollectionKey(company: CompanyEntity, collectionName: string): string {
+    return `${company}:${collectionName}`;
+  }
+
+  private static getRecordKey(company: CompanyEntity, collectionName: string, cleanId: string): string {
+    return `${company}:${collectionName}:${cleanId}`;
+  }
+
+  public static invalidateCache(company: CompanyEntity, collectionName?: string): void {
+    if (!collectionName) {
+      for (const k of this.collectionCache.keys()) {
+        if (k.startsWith(`${company}:`)) this.collectionCache.delete(k);
+      }
+      for (const k of this.recordCache.keys()) {
+        if (k.startsWith(`${company}:`)) this.recordCache.delete(k);
+      }
+      return;
+    }
+    const colKey = this.getCollectionKey(company, collectionName);
+    this.collectionCache.delete(colKey);
+    this.inFlightCollections.delete(colKey);
+    const recPrefix = `${colKey}:`;
+    for (const k of this.recordCache.keys()) {
+      if (k.startsWith(recPrefix)) this.recordCache.delete(k);
+    }
+  }
 
   public static isConfigured(company: CompanyEntity): boolean {
     const cfg = config.firebaseProjects[company];
@@ -130,23 +163,25 @@ export class FirestoreService {
     const companies: CompanyEntity[] = ['AMBICA_ENGINEERS', 'AMBICA_PANELS'];
     const result = {} as Record<CompanyEntity, CompanyDbStatus>;
 
-    for (const company of companies) {
-      const configured = this.isConfigured(company);
-      const cfg = config.firebaseProjects[company];
-      let handle: DbHandle | null = null;
-      if (configured) {
-        handle = await this.init(company);
-      }
+    await Promise.all(
+      companies.map(async (company) => {
+        const configured = this.isConfigured(company);
+        const cfg = config.firebaseProjects[company];
+        let handle: DbHandle | null = null;
+        if (configured) {
+          handle = await this.init(company);
+        }
 
-      result[company] = {
-        company,
-        configured,
-        connected: Boolean(handle),
-        projectId: cfg.projectId || null,
-        mode: !configured ? 'unconfigured' : handle?.kind || 'unconfigured',
-        error: this.initErrors[company],
-      };
-    }
+        result[company] = {
+          company,
+          configured,
+          connected: Boolean(handle),
+          projectId: cfg.projectId || null,
+          mode: !configured ? 'unconfigured' : handle?.kind || 'unconfigured',
+          error: this.initErrors[company],
+        };
+      })
+    );
 
     return result;
   }
@@ -182,6 +217,15 @@ export class FirestoreService {
       const ref = doc(handle.db, collectionName, cleanId);
       await setDoc(ref, sanitized, { merge: true });
     }
+
+    // Immediate cache invalidation + point record refresh
+    const colKey = this.getCollectionKey(company, collectionName);
+    this.collectionCache.delete(colKey);
+    this.inFlightCollections.delete(colKey);
+    this.recordCache.set(this.getRecordKey(company, collectionName, cleanId), {
+      data: sanitized,
+      expiresAt: Date.now() + CACHE_TTL_MS,
+    });
   }
 
   public static async getRecord(
@@ -189,19 +233,37 @@ export class FirestoreService {
     collectionName: string,
     id: string
   ): Promise<any | null> {
+    const cleanId = String(id).replace(/[\/\\]/g, '_').trim();
+    const colKey = this.getCollectionKey(company, collectionName);
+    const cachedCol = this.collectionCache.get(colKey);
+    if (cachedCol && cachedCol.expiresAt > Date.now()) {
+      return cachedCol.data[cleanId] ?? null;
+    }
+
+    const recKey = this.getRecordKey(company, collectionName, cleanId);
+    const cachedRec = this.recordCache.get(recKey);
+    if (cachedRec && cachedRec.expiresAt > Date.now()) {
+      return cachedRec.data;
+    }
+
     try {
       const handle = await this.init(company);
       if (!handle) return null;
-      const cleanId = String(id).replace(/[\/\\]/g, '_').trim();
 
+      let value: any = null;
       if (handle.kind === 'admin') {
         const snap = await handle.db.collection(collectionName).doc(cleanId).get();
-        return snap.exists ? snap.data() : null;
+        value = snap.exists ? snap.data() : null;
       } else {
         const ref = doc(handle.db, collectionName, cleanId);
         const snap = await getDoc(ref);
-        return snap.exists() ? snap.data() : null;
+        value = snap.exists() ? snap.data() : null;
       }
+
+      if (value !== null) {
+        this.recordCache.set(recKey, { data: value, expiresAt: Date.now() + CACHE_TTL_MS });
+      }
+      return value;
     } catch (err: any) {
       console.warn(`[Firestore:${company}] Failed to get document ${collectionName}/${id}:`, err.message);
       return null;
@@ -212,26 +274,46 @@ export class FirestoreService {
     company: CompanyEntity,
     collectionName: string
   ): Promise<Record<string, any>> {
-    const map: Record<string, any> = {};
-    try {
-      const handle = await this.init(company);
-      if (!handle) return map;
-
-      if (handle.kind === 'admin') {
-        const snap = await handle.db.collection(collectionName).get();
-        snap.forEach((d) => {
-          map[d.id] = d.data();
-        });
-      } else {
-        const snap = await getDocs(collection(handle.db, collectionName));
-        snap.forEach((d) => {
-          map[d.id] = d.data();
-        });
-      }
-    } catch (err: any) {
-      console.warn(`[Firestore:${company}] Failed to get records from ${collectionName}:`, err.message);
+    const colKey = this.getCollectionKey(company, collectionName);
+    const cached = this.collectionCache.get(colKey);
+    if (cached && cached.expiresAt > Date.now()) {
+      return cached.data;
     }
-    return map;
+
+    const existingFlight = this.inFlightCollections.get(colKey);
+    if (existingFlight) {
+      return existingFlight;
+    }
+
+    const loadPromise = (async () => {
+      const map: Record<string, any> = {};
+      try {
+        const handle = await this.init(company);
+        if (!handle) return map;
+
+        if (handle.kind === 'admin') {
+          const snap = await handle.db.collection(collectionName).get();
+          snap.forEach((d) => {
+            map[d.id] = d.data();
+          });
+        } else {
+          const snap = await getDocs(collection(handle.db, collectionName));
+          snap.forEach((d) => {
+            map[d.id] = d.data();
+          });
+        }
+
+        this.collectionCache.set(colKey, { data: map, expiresAt: Date.now() + CACHE_TTL_MS });
+      } catch (err: any) {
+        console.warn(`[Firestore:${company}] Failed to get records from ${collectionName}:`, err.message);
+      } finally {
+        this.inFlightCollections.delete(colKey);
+      }
+      return map;
+    })();
+
+    this.inFlightCollections.set(colKey, loadPromise);
+    return loadPromise;
   }
 
   public static async deleteRecord(
@@ -250,6 +332,11 @@ export class FirestoreService {
     } else {
       await deleteDoc(doc(handle.db, collectionName, cleanId));
     }
+
+    const colKey = this.getCollectionKey(company, collectionName);
+    this.collectionCache.delete(colKey);
+    this.inFlightCollections.delete(colKey);
+    this.recordCache.delete(this.getRecordKey(company, collectionName, cleanId));
   }
 
   public static async getAuditLogsFromDocLogs(company: CompanyEntity = 'AMBICA_ENGINEERS'): Promise<{
