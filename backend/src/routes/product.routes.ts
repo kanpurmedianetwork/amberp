@@ -27,13 +27,20 @@ productRouter.get('/', authMiddleware, async (req: AuthenticatedRequest, res: Re
 
 productRouter.post('/', authMiddleware, requireRole(['ADMIN']), async (req: AuthenticatedRequest, res: Response) => {
   try {
-    const { description, notes, active } = req.body;
+    const { description, notes, active, defaultPrice, oldPrice } = req.body;
     const company = getWriteCompanyEntity(req, res, req.body?.company);
     if (!company) return;
     if (!description || !description.trim()) {
       return res.status(400).json({ error: 'Product description is required.' });
     }
-    const product = await DatabaseService.saveProduct({ description, notes, active, company });
+    const product = await DatabaseService.saveProduct({
+      description,
+      notes,
+      active,
+      defaultPrice,
+      oldPrice,
+      company,
+    });
     const ip = AuditService.getClientIp(req);
     const userAgent = req.headers['user-agent'] || 'Unknown Device';
     AuditService.recordEdit({
@@ -57,6 +64,18 @@ productRouter.put('/:id', authMiddleware, requireRole(['ADMIN']), async (req: Au
     const company = getWriteCompanyEntity(req, res, req.body?.company || req.query.company);
     if (!company) return;
     const product = await DatabaseService.updateProduct(req.params.id, req.body, company);
+    const ip = AuditService.getClientIp(req);
+    const userAgent = req.headers['user-agent'] || 'Unknown Device';
+    AuditService.recordEdit({
+      user: req.user!,
+      ip,
+      action: 'UPDATE',
+      entityType: 'PRODUCT',
+      entityId: product.id,
+      details: `Updated product "${product.description}" (Price: ₹${product.defaultPrice || 0}, Old Price: ₹${product.oldPrice || 0}) [${product.company || 'AMBICA_ENGINEERS'}]`,
+      userAgent,
+      company: product.company,
+    }).catch(() => {});
     res.json({ product, message: 'Product updated successfully.' });
   } catch (err: any) {
     res.status(400).json({ error: err.message || 'Failed to update product.' });

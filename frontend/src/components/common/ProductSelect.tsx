@@ -190,6 +190,11 @@ export function ProductSelect({
               <span className="font-mono font-semibold">₹ {matchedProduct.defaultPrice.toLocaleString('en-IN')}</span>
             </>
           ) : null}
+          {matchedProduct.oldPrice && matchedProduct.oldPrice > 0 ? (
+            <span className="font-mono text-slate-400 line-through">
+              ₹ {matchedProduct.oldPrice.toLocaleString('en-IN')}
+            </span>
+          ) : null}
         </div>
       ) : value && !matchedProduct ? (
         <div className="mt-0.5 text-[10px] text-amber-700 flex items-center gap-1 font-semibold">
@@ -261,6 +266,11 @@ export function ProductSelect({
                     ) : (
                       <div className="text-[10px] text-slate-400 font-medium">Rate on Request</div>
                     )}
+                    {prod.oldPrice && prod.oldPrice > 0 ? (
+                      <div className="font-mono text-[10px] text-slate-400 line-through">
+                        Old: ₹ {prod.oldPrice.toLocaleString('en-IN')}
+                      </div>
+                    ) : null}
                   </div>
                 </div>
               );

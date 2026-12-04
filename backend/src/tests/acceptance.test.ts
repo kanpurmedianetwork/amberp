@@ -255,6 +255,28 @@ async function runAcceptanceTests() {
   }
   console.log(`  ✓ ADMIN deleted temporary customer ${tempCust.id} and verified removal from Firestore`);
 
+  // Test 9: Product Price & Old Price Preservation
+  console.log('\n[TEST 9] Testing Product Price & Old Price Management:');
+  const tempProd = await DatabaseService.saveProduct({
+    description: '__TEST_PRICE_PRODUCT__',
+    defaultPrice: 1000,
+    oldPrice: 850,
+    company: 'AMBICA_ENGINEERS',
+  });
+  if (tempProd.defaultPrice !== 1000 || tempProd.oldPrice !== 850) {
+    throw new Error(`FAILED: Product initial price mismatch: ${JSON.stringify(tempProd)}`);
+  }
+  const updatedProd = await DatabaseService.updateProduct(
+    tempProd.id,
+    { defaultPrice: 1250 },
+    'AMBICA_ENGINEERS'
+  );
+  if (updatedProd.defaultPrice !== 1250 || updatedProd.oldPrice !== 1000) {
+    throw new Error(`FAILED: Auto oldPrice preservation failed: ${JSON.stringify(updatedProd)}`);
+  }
+  await DatabaseService.deleteEntityRecord('products', tempProd.id, 'AMBICA_ENGINEERS');
+  console.log(`  ✓ Product ${tempProd.id} auto-moved prior price 1000 -> oldPrice and cleaned up`);
+
   console.log('\n================================================================');
   console.log(' ALL HARDENED ACCESS & DUAL-DB CHECKS PASSED!');
   console.log('================================================================');

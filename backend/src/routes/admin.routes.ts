@@ -137,9 +137,13 @@ adminRouter.get('/export/csv/:entity', async (req: AuthenticatedRequest, res: Re
       exportType = isPanels ? 'PANELS_PRODUCTS_CSV' : isEngineers ? 'ENGINEERS_PRODUCTS_CSV' : 'PRODUCTS_CSV';
       const data = await DatabaseService.getProducts(undefined, false, company);
       recordCount = data.length;
-      csvData = 'Product ID,Description,Price,Active,Entity\n';
+      csvData = 'Product ID,Description,Price,Old Price,Active,Entity\n';
       csvData += data
-        .map((p) => [p.id, p.description, p.defaultPrice || 0, p.active ? 'Yes' : 'No', p.company || ''].map(escapeCsv).join(','))
+        .map((p) =>
+          [p.id, p.description, p.defaultPrice || 0, p.oldPrice || 0, p.active ? 'Yes' : 'No', p.company || '']
+            .map(escapeCsv)
+            .join(',')
+        )
         .join('\n');
     } else if (entity === 'enquiries') {
       exportType = isPanels ? 'PANELS_ENQUIRIES_CSV' : isEngineers ? 'ENGINEERS_ENQUIRIES_CSV' : 'ENQUIRIES_CSV';

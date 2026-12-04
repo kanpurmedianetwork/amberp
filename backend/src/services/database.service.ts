@@ -289,7 +289,7 @@ export class DatabaseService {
       description: (data.description || '').trim(),
       normalizedKey: (data.description || '').toLowerCase().trim(),
       defaultPrice: data.defaultPrice ? Number(data.defaultPrice) : 0,
-      oldPrice: 0,
+      oldPrice: data.oldPrice ? Number(data.oldPrice) : 0,
       notes: data.notes?.trim() || '',
       active: data.active !== false,
       company: targetComp,
@@ -318,11 +318,26 @@ export class DatabaseService {
       throw new Error(`Product with ID ${id} not found.`);
     }
 
+    const nextDefaultPrice =
+      data.defaultPrice !== undefined && data.defaultPrice !== null && String(data.defaultPrice) !== ''
+        ? Number(data.defaultPrice)
+        : existing.defaultPrice;
+    const prevDefaultPrice = existing.defaultPrice || 0;
+    const nextOldPrice =
+      data.oldPrice !== undefined && data.oldPrice !== null && String(data.oldPrice) !== ''
+        ? Number(data.oldPrice)
+        : nextDefaultPrice !== undefined &&
+          nextDefaultPrice !== prevDefaultPrice &&
+          prevDefaultPrice > 0
+        ? prevDefaultPrice
+        : existing.oldPrice;
+
     const updatedProduct: Product = {
       ...existing,
       description: data.description ? data.description.trim() : existing.description,
       normalizedKey: data.description ? data.description.toLowerCase().trim() : existing.normalizedKey,
-      defaultPrice: data.defaultPrice !== undefined ? Number(data.defaultPrice) : existing.defaultPrice,
+      defaultPrice: nextDefaultPrice,
+      oldPrice: nextOldPrice,
       notes: data.notes !== undefined ? data.notes.trim() : existing.notes,
       active: data.active !== undefined ? data.active : existing.active,
       company: targetComp,
