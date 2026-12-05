@@ -19,7 +19,7 @@ import {
 } from 'lucide-react';
 import { Header } from '../../../components/layout/Header';
 import { ProductSelect } from '../../../components/common/ProductSelect';
-import { apiRequest, getAuthenticatedDocumentUrl } from '../../../lib/api';
+import { apiRequest, openAuthenticatedDocument } from '../../../lib/api';
 import { Customer, Product, DocumentItem, DashboardStats, CompanyEntity } from '../../../types';
 import { useAuth } from '../../../lib/auth-context';
 import { useCompany, COMPANY_PROFILES } from '../../../lib/company-context';
@@ -347,9 +347,7 @@ export default function NewEnquiryPage() {
         setSuccessMsg(`Quotation ${qRes.docNo} generated successfully!`);
         setGeneratedQuote({
           docNo: qRes.docNo,
-          viewUrl: getAuthenticatedDocumentUrl(
-            qRes.pdfUrl || `/api/documents/view?type=quotation&id=${encodeURIComponent(qRes.docNo)}`
-          ),
+          viewUrl: qRes.pdfUrl || `/api/documents/view?type=quotation&id=${encodeURIComponent(qRes.docNo)}`,
         });
       } else {
         setTimeout(() => {
@@ -749,15 +747,14 @@ export default function NewEnquiryPage() {
               </p>
             </div>
             <div className="flex flex-col gap-2.5 pt-2">
-              <a
-                href={generatedQuote.viewUrl}
-                target="_blank"
-                rel="noopener noreferrer"
+              <button
+                type="button"
+                onClick={() => openAuthenticatedDocument(generatedQuote.viewUrl)}
                 className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 bg-orange-600 hover:bg-orange-700 text-white rounded-lg text-xs font-bold shadow-md transition-colors"
               >
                 <Printer className="w-4 h-4" />
                 <span>Open, View & Print Quotation PDF</span>
-              </a>
+              </button>
             </div>
             <div className="pt-2 border-t border-slate-100 flex items-center justify-between text-xs">
               <button

@@ -37,6 +37,7 @@ ui-debug.log*
 
 # Generated output and runtime files
 backend/output/
+backend/data/audit_logs.json
 */output/
 *.log
 

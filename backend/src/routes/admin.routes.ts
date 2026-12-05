@@ -118,8 +118,12 @@ adminRouter.get('/export/csv/:entity', async (req: AuthenticatedRequest, res: Re
 
     const escapeCsv = (val: any) => {
       if (val === null || val === undefined) return '""';
-      const str = String(val).replace(/"/g, '""');
-      return `"${str}"`;
+      let str = String(val);
+      // Guard against Excel/Sheets CSV formula injection (CWE-1236)
+      if (/^[=+\-@\t\r]/.test(str)) {
+        str = `'${str}`;
+      }
+      return `"${str.replace(/"/g, '""')}"`;
     };
 
     if (entity === 'customers') {

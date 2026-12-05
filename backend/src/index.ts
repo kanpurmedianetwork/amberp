@@ -3,6 +3,7 @@ import cors from 'cors';
 import { config } from './config';
 import { DatabaseService } from './services/database.service';
 import { FirestoreService } from './services/firestore.service';
+import { apiRateLimiter } from './middleware/rate-limit.middleware';
 import { authRouter } from './routes/auth.routes';
 import { dashboardRouter } from './routes/dashboard.routes';
 import { customerRouter } from './routes/customer.routes';
@@ -16,61 +17,60 @@ import { settingsRouter } from './routes/settings.routes';
 import { adminRouter } from './routes/admin.routes';
 
 const app = express();
+app.disable('x-powered-by');
+app.set('trust proxy', 1);
 
 const allowedOrigins = config.corsOrigin
   .split(',')
   .map((o) => o.trim().replace(/\/+$/, ''))
-  .filter(Boolean);
+  .filter((o) => Boolean(o) && o !== '*');
+
+app.use((req, res, next) => {
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('X-Frame-Options', 'SAMEORIGIN');
+  res.setHeader('Referrer-Policy', 'no-referrer');
+  res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+  res.setHeader('X-XSS-Protection', '0');
+  if (req.secure || req.headers['x-forwarded-proto'] === 'https' || process.env.NODE_ENV === 'production') {
+    res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
+  }
+  if (req.path.startsWith('/api/')) {
+    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, private');
+  }
+  next();
+});
 
 app.use(
   cors({
     origin: (origin, callback) => {
-      if (!origin || allowedOrigins.includes('*')) {
+      if (!origin) {
         return callback(null, true);
       }
       const normalized = origin.trim().replace(/\/+$/, '');
       if (allowedOrigins.includes(normalized)) {
         return callback(null, true);
       }
-      return callback(new Error(`CORS blocked origin: ${origin}`));
+      return callback(new Error('Origin not permitted by CORS policy.'));
     },
     credentials: true,
   })
 );
-app.use(express.json({ limit: '10mb' }));
-app.use(express.urlencoded({ extended: true }));
+app.use(express.json({ limit: '2mb' }));
+app.use(express.urlencoded({ extended: true, limit: '2mb' }));
 
-// Root & Health Checks
-app.get('/', (req, res) => {
-  res.json({
-    status: 'online',
-    service: 'Ambica Engineers ERP Backend API',
-    version: '1.0.0',
-    documentation: 'Ambica Sales & Document Processing ERP',
-    endpoints: {
-      health: '/api/health',
-      auth: '/api/auth',
-      dashboard: '/api/dashboard',
-      customers: '/api/customers',
-      products: '/api/products',
-      enquiries: '/api/enquiries',
-      orders: '/api/orders',
-      quotations: '/api/quotations',
-      pi: '/api/pi',
-      documents: '/api/documents',
-      settings: '/api/settings'
-    }
-  });
+// Minimal unauthenticated liveness probes (no internal endpoint enumeration)
+app.get('/', (_req, res) => {
+  res.json({ status: 'ok' });
 });
 
-app.get('/api/health', (req, res) => {
+app.get('/api/health', (_req, res) => {
   res.json({
-    status: 'healthy',
+    status: 'ok',
     timestamp: new Date().toISOString(),
-    service: 'Ambica Engineers ERP Backend',
-    version: '1.0.0',
   });
 });
+
+app.use('/api', apiRateLimiter);
 
 // Mount Routes
 app.use('/api/auth', authRouter);
@@ -85,11 +85,12 @@ app.use('/api/documents', documentRouter);
 app.use('/api/settings', settingsRouter);
 app.use('/api/admin', adminRouter);
 
-// Global Error Handler
-app.use((err: any, req: express.Request, res: express.Response, next: express.NextFunction) => {
+// Global Error Handler (never leak raw stack or internal DB details on 500s)
+app.use((err: any, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
+  const status = typeof err?.status === 'number' && err.status >= 400 && err.status < 600 ? err.status : 500;
   console.error('[SERVER ERROR]:', err);
-  res.status(err.status || 500).json({
-    error: err.message || 'Internal Server Error',
+  res.status(status).json({
+    error: status >= 500 ? 'Internal Server Error' : err.message || 'Request rejected',
   });
 });
 

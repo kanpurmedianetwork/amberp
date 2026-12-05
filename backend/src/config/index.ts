@@ -1,8 +1,23 @@
 import path from 'path';
+import crypto from 'crypto';
 import dotenv from 'dotenv';
 import { UserRole, CompanyEntity, CompanyProfile } from '../types';
 
 dotenv.config();
+
+const LEGACY_INSECURE_JWT = 'ambica-engineers-production-secret-key-2026';
+const resolvedJwtSecret = (() => {
+  const envSecret = (process.env.JWT_SECRET || '').trim();
+  if (envSecret && envSecret !== LEGACY_INSECURE_JWT && envSecret.length >= 24) {
+    return envSecret;
+  }
+  if (process.env.NODE_ENV === 'production') {
+    console.warn(
+      '[SECURITY WARNING] Missing or weak JWT_SECRET env var; using ephemeral per-process secret. Configure a strong JWT_SECRET (>=32 chars) in deployment environment.'
+    );
+  }
+  return crypto.randomBytes(32).toString('hex');
+})();
 
 export interface AuthorizedUserConfig {
   email: string;
@@ -83,14 +98,14 @@ export interface FirebaseCompanyConfig {
 
 export const firebaseCompanyConfigs: Record<CompanyEntity, FirebaseCompanyConfig> = {
   AMBICA_ENGINEERS: {
-    apiKey: process.env.ENGINEERS_FIREBASE_API_KEY || 'AIzaSyBZd0FTAP6GJ_eTXNhqMzRd5BDPGslGA6g',
-    authDomain: process.env.ENGINEERS_FIREBASE_AUTH_DOMAIN || 'erp0120.firebaseapp.com',
-    projectId: process.env.ENGINEERS_FIREBASE_PROJECT_ID || 'erp0120',
-    storageBucket: process.env.ENGINEERS_FIREBASE_STORAGE_BUCKET || 'erp0120.firebasestorage.app',
-    messagingSenderId: process.env.ENGINEERS_FIREBASE_MESSAGING_SENDER_ID || '33361940877',
-    appId: process.env.ENGINEERS_FIREBASE_APP_ID || '1:33361940877:web:38a704ce72c8e697ba6dc4',
-    authEmail: process.env.ENGINEERS_FIREBASE_AUTH_EMAIL || 'mohit@ambicaengineers.in',
-    authPassword: process.env.ENGINEERS_FIREBASE_AUTH_PASSWORD || 'Ambica@Password2026',
+    apiKey: process.env.ENGINEERS_FIREBASE_API_KEY || '',
+    authDomain: process.env.ENGINEERS_FIREBASE_AUTH_DOMAIN || '',
+    projectId: process.env.ENGINEERS_FIREBASE_PROJECT_ID || '',
+    storageBucket: process.env.ENGINEERS_FIREBASE_STORAGE_BUCKET || '',
+    messagingSenderId: process.env.ENGINEERS_FIREBASE_MESSAGING_SENDER_ID || '',
+    appId: process.env.ENGINEERS_FIREBASE_APP_ID || '',
+    authEmail: process.env.ENGINEERS_FIREBASE_AUTH_EMAIL || '',
+    authPassword: process.env.ENGINEERS_FIREBASE_AUTH_PASSWORD || '',
     serviceAccountJson: process.env.ENGINEERS_FIREBASE_SERVICE_ACCOUNT_JSON,
   },
   AMBICA_PANELS: {
@@ -184,7 +199,7 @@ export function getCompanyProfile(identifierOrCompany?: string): CompanyProfile 
 
 export const config = {
   port: parseInt(process.env.PORT || '5000', 10),
-  jwtSecret: process.env.JWT_SECRET || 'ambica-engineers-production-secret-key-2026',
+  jwtSecret: resolvedJwtSecret,
   googleClientId: process.env.GOOGLE_CLIENT_ID || '',
 
   // Dual Dedicated Firebase Projects (Strict Per-Company Isolation)
@@ -199,7 +214,7 @@ export const config = {
 
   logoPath: path.resolve(__dirname, '../../assets/logo.png'),
 
-  corsOrigin: process.env.CORS_ORIGIN || '*',
+  corsOrigin: process.env.CORS_ORIGIN || 'http://localhost:3000,https://frontend-indol-five-32.vercel.app',
   authorizedUsers: parsedUsers,
   companies: companyProfiles,
 

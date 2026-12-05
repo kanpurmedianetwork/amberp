@@ -14,12 +14,10 @@ export async function authMiddleware(req: AuthenticatedRequest, res: Response, n
   const authHeader = req.headers.authorization;
   if (authHeader && authHeader.startsWith('Bearer ')) {
     token = authHeader.substring(7).trim();
-  } else if (req.query.token && typeof req.query.token === 'string') {
-    token = req.query.token.trim();
   }
 
   if (!token) {
-    return res.status(401).json({ error: 'Authentication required. Missing Bearer token or token query parameter.' });
+    return res.status(401).json({ error: 'Authentication required. Missing Bearer authorization header.' });
   }
 
   try {

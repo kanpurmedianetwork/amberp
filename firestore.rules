@@ -64,19 +64,23 @@ service cloud.firestore {
       return request.auth != null;
     }
 
-    function getUserRole() {
-      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role;
+    function isPrimaryAdmin() {
+      return isAuthenticated() &&
+        request.auth.token.email == 'mohit@ambicaengineers.in';
     }
 
     function isAdmin() {
-      return isAuthenticated() && (
-        getUserRole() == 'ADMIN' ||
-        request.auth.token.email == 'mohit@ambicaengineers.in'
-      );
+      return isPrimaryAdmin();
     }
 
     function isStaff() {
-      return isAuthenticated();
+      return isAuthenticated() && (
+        request.auth.token.email == 'mohit@ambicaengineers.in' ||
+        request.auth.token.email == 'sales@ambicaengineers.in' ||
+        request.auth.token.email == 'operations@ambicaengineers.in' ||
+        request.auth.token.email == 'marketing@ambicaengineers.in' ||
+        request.auth.token.email == 'accounts@ambicaengineers.in'
+      );
     }
 
     // Default deny all unmatched collections
@@ -84,10 +88,16 @@ service cloud.firestore {
       allow read, write: if false;
     }
 
-    // Users collection
+    // Users collection (only primary admin may alter role assignments)
     match /users/{userId} {
-      allow read: if isAuthenticated();
-      allow write: if isAdmin() || (isAuthenticated() && request.auth.uid == userId);
+      allow read: if isStaff() && (request.auth.uid == userId || isAdmin());
+      allow create: if isAdmin();
+      allow update: if isAdmin() || (
+        isStaff() &&
+        request.auth.uid == userId &&
+        (!('role' in request.resource.data) || request.resource.data.role == resource.data.role)
+      );
+      allow delete: if isAdmin();
     }
 
     // Customers (PARTY_MASTER)
@@ -132,10 +142,10 @@ service cloud.firestore {
       allow delete: if isAdmin();
     }
 
-    // Document History Log
+    // Document History Log & Admin Security Control Docs
     match /docLogs/{logId} {
-      allow read: if isStaff();
-      allow create, update: if isStaff();
+      allow read: if isAdmin() || (isStaff() && !logId.matches('^(USERACCESS|IPAPPROVAL|TRUSTEDIP)-.*'));
+      allow create, update: if isAdmin() || (isStaff() && !logId.matches('^(USERACCESS|IPAPPROVAL|TRUSTEDIP)-.*'));
       allow delete: if isAdmin();
     }
   }

@@ -8,7 +8,7 @@ import { Header } from '../../components/layout/Header';
 import { CompanyTabs } from '../../components/common/CompanyTabs';
 import { AdminDeleteButton } from '../../components/common/AdminDeleteButton';
 import { DocumentModal, DocumentModalTab } from '../../components/documents/DocumentModal';
-import { apiRequest, getAuthenticatedDocumentUrl } from '../../lib/api';
+import { apiRequest, openAuthenticatedDocument } from '../../lib/api';
 import { Quotation, Enquiry, CompanyEntity } from '../../types';
 import { useAuth } from '../../lib/auth-context';
 import { useCompany } from '../../lib/company-context';
@@ -353,12 +353,13 @@ function QuotationsContent() {
                               <History className="w-3.5 h-3.5 text-amber-600" />
                               <span className="hidden xl:inline">{q.versionHistory && q.versionHistory.length > 0 ? `v${q.version || 1} (${q.versionHistory.length})` : `v${q.version || 1}`}</span>
                             </button>
-                            <a
-                              href={getAuthenticatedDocumentUrl(
-                                q.pdfUrl || `/api/documents/view?type=quotation&id=${encodeURIComponent(q.id)}`
-                              )}
-                              target="_blank"
-                              rel="noopener noreferrer"
+                            <button
+                              type="button"
+                              onClick={() =>
+                                openAuthenticatedDocument(
+                                  q.pdfUrl || `/api/documents/view?type=quotation&id=${encodeURIComponent(q.id)}`
+                                )
+                              }
                               className={`inline-flex items-center gap-1 px-2 py-1.5 rounded text-[11px] font-semibold shadow-2xs transition-colors border ${
                                 isPanels
                                   ? 'bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border-indigo-200'
@@ -368,7 +369,7 @@ function QuotationsContent() {
                             >
                               <Printer className={`w-3.5 h-3.5 ${isPanels ? 'text-indigo-600' : 'text-orange-600'}`} />
                               <span className="hidden sm:inline">PDF</span>
-                            </a>
+                            </button>
                             <AdminDeleteButton
                               label={`Quotation ${q.id} (${q.customer})`}
                               endpoint={`/quotations?id=${encodeURIComponent(q.id)}&company=${q.company || (isPanels ? 'AMBICA_PANELS' : 'AMBICA_ENGINEERS')}`}

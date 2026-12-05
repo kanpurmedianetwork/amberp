@@ -27,7 +27,11 @@ import {
   FileText,
 } from 'lucide-react';
 import { Quotation, ProformaInvoice, DocumentItem, DocumentVersionSnapshot } from '../../types';
-import { apiRequest, getAuthenticatedDocumentUrl } from '../../lib/api';
+import {
+  apiRequest,
+  fetchAuthenticatedDocumentBlobUrl,
+  openAuthenticatedDocument,
+} from '../../lib/api';
 import { useAuth } from '../../lib/auth-context';
 import { ProductSelect } from '../common/ProductSelect';
 import { DocumentItemsSummaryTable } from './DocumentItemsSummaryTable';
@@ -64,6 +68,39 @@ export function DocumentModal({
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [successToast, setSuccessToast] = useState<string | null>(null);
+  const [previewBlobUrl, setPreviewBlobUrl] = useState<string>('');
+  const [previewLoading, setPreviewLoading] = useState(false);
+
+  const previewEndpoint = document
+    ? `/api/documents/view?type=${documentType === 'QUOTATION' ? 'quotation' : 'pi'}&id=${encodeURIComponent(document.id)}`
+    : '';
+
+  useEffect(() => {
+    if (!isOpen || activeTab !== 'preview' || !previewEndpoint) return;
+    let cancelled = false;
+    let createdUrl = '';
+    setPreviewLoading(true);
+    fetchAuthenticatedDocumentBlobUrl(previewEndpoint)
+      .then((blobUrl) => {
+        if (cancelled) {
+          URL.revokeObjectURL(blobUrl);
+          return;
+        }
+        createdUrl = blobUrl;
+        setPreviewBlobUrl(blobUrl);
+      })
+      .catch((err: any) => {
+        if (!cancelled) setError(err?.message || 'Failed to load document preview.');
+      })
+      .finally(() => {
+        if (!cancelled) setPreviewLoading(false);
+      });
+
+    return () => {
+      cancelled = true;
+      if (createdUrl) URL.revokeObjectURL(createdUrl);
+    };
+  }, [isOpen, activeTab, previewEndpoint, document?.version]);
 
   useEffect(() => {
     if (isOpen && document) {
@@ -206,10 +243,6 @@ export function DocumentModal({
       setSaving(false);
     }
   };
-
-  const previewUrl = getAuthenticatedDocumentUrl(
-    `/api/documents/view?type=${documentType === 'QUOTATION' ? 'quotation' : 'pi'}&id=${encodeURIComponent(document.id)}`
-  );
 
   const quotationDoc = documentType === 'QUOTATION' ? (document as Quotation) : null;
   const piDoc = documentType === 'PI' ? (document as ProformaInvoice) : null;
@@ -507,17 +540,16 @@ export function DocumentModal({
                     <Eye className="w-3.5 h-3.5 text-slate-600" />
                     <span>Preview Document</span>
                   </button>
-                  <a
-                    href={previewUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
+                  <button
+                    type="button"
+                    onClick={() => openAuthenticatedDocument(previewEndpoint)}
                     className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-white font-bold shadow-xs transition-colors ${
                       isPanels ? 'bg-indigo-600 hover:bg-indigo-700' : 'bg-orange-600 hover:bg-orange-700'
                     }`}
                   >
                     <Printer className="w-3.5 h-3.5" />
                     <span>Open / Print PDF</span>
-                  </a>
+                  </button>
                 </div>
 
                 <button
@@ -906,22 +938,27 @@ export function DocumentModal({
                   Live View of Generated Document &bull; Version: <b>v{currentVersion}</b>
                 </span>
                 <div className="flex items-center gap-2">
-                  <a
-                    href={previewUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
+                  <button
+                    type="button"
+                    onClick={() => openAuthenticatedDocument(previewEndpoint)}
                     className={`inline-flex items-center gap-1 px-3 py-1.5 rounded text-xs font-bold text-white shadow-sm ${
                       isPanels ? 'bg-indigo-600 hover:bg-indigo-700' : 'bg-orange-600 hover:bg-orange-700'
                     }`}
                   >
                     <Printer className="w-3.5 h-3.5" />
                     <span>Open / Print PDF</span>
-                  </a>
+                  </button>
                 </div>
               </div>
 
-              <div className="w-full h-[60vh] sm:h-[520px] rounded-lg border border-slate-200 overflow-hidden bg-white shadow-inner">
-                <iframe src={previewUrl} className="w-full h-full border-none" title="Document Preview" />
+              <div className="w-full h-[60vh] sm:h-[520px] rounded-lg border border-slate-200 overflow-hidden bg-white shadow-inner flex items-center justify-center">
+                {previewLoading ? (
+                  <div className="text-xs text-slate-400">Loading secure document preview...</div>
+                ) : previewBlobUrl ? (
+                  <iframe src={previewBlobUrl} className="w-full h-full border-none" title="Document Preview" />
+                ) : (
+                  <div className="text-xs text-slate-400">Preview unavailable. Click Open / Print PDF above.</div>
+                )}
               </div>
             </div>
           )}

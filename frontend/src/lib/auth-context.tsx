@@ -11,14 +11,6 @@ import { auth } from './firebase';
 import { CompanyEntity, UserProfile, UserRole } from '../types';
 import { apiRequest, ApiError } from './api';
 
-export interface EmployeeAccount {
-  email: string;
-  name: string;
-  role: UserRole;
-  allowedCompanies: CompanyEntity[];
-  description: string;
-}
-
 export interface PendingIpApproval {
   approvalId: string;
   email: string;
@@ -27,56 +19,6 @@ export interface PendingIpApproval {
   knownIps: string[];
   status: 'PENDING' | 'REJECTED';
   message: string;
-}
-
-export const PRECONFIGURED_EMPLOYEES: EmployeeAccount[] = [
-  {
-    email: 'mohit@ambicaengineers.in',
-    name: 'Mohit AbhayRaj Chhajer',
-    role: 'ADMIN',
-    allowedCompanies: ['AMBICA_ENGINEERS', 'AMBICA_PANELS'],
-    description: 'Full Access — Executive Management (Ambica Engineers & Ambica Panels)',
-  },
-  {
-    email: 'sales@ambicaengineers.in',
-    name: 'Harpreet Singh (Sales)',
-    role: 'SALES',
-    allowedCompanies: ['AMBICA_ENGINEERS'],
-    description: 'Sales Desk — Customers, Enquiries & Quotations (Ambica Engineers Only)',
-  },
-  {
-    email: 'operations@ambicaengineers.in',
-    name: 'Neha Gope (Operations)',
-    role: 'OPERATIONS',
-    allowedCompanies: ['AMBICA_ENGINEERS'],
-    description: 'Operations — Order Conversion & PI Generation (Ambica Engineers Only)',
-  },
-  {
-    email: 'marketing@ambicaengineers.in',
-    name: 'Saurabh Agnihotri (Marketing)',
-    role: 'SALES',
-    allowedCompanies: ['AMBICA_ENGINEERS'],
-    description: 'Marketing & Sales — Customers, Enquiries & Quotations (Ambica Engineers Only)',
-  },
-  {
-    email: 'accounts@ambicaengineers.in',
-    name: 'Accounts Executive',
-    role: 'VIEWER',
-    allowedCompanies: ['AMBICA_ENGINEERS'],
-    description: 'Financial Audit & Document Archive — Read-Only (Ambica Engineers Only)',
-  },
-];
-
-function resolveLocalAuthorizedProfile(email: string): UserProfile | null {
-  const norm = email.toLowerCase().trim();
-  const emp = PRECONFIGURED_EMPLOYEES.find((e) => e.email.toLowerCase() === norm);
-  if (!emp) return null;
-  return {
-    email: emp.email,
-    name: emp.name,
-    role: emp.role,
-    allowedCompanies: [...emp.allowedCompanies],
-  };
 }
 
 interface AuthContextType {
@@ -167,11 +109,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           throw new Error(err.message || 'Account is not authorized to access Ambica ERP.');
         }
 
-        verifiedProfile = resolveLocalAuthorizedProfile(fbEmail);
-        if (!verifiedProfile) {
-          clearSession(true);
-          throw new Error(`Unauthorized: Account ${fbEmail} is not permitted.`);
-        }
+        clearSession(true);
+        throw new Error(err?.message || 'Unable to verify session with authentication server.');
       }
 
       if (!verifiedProfile) {
@@ -230,22 +169,20 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     const savedToken = localStorage.getItem('ambica_token');
     const savedUser = localStorage.getItem('ambica_user');
 
-    // Hydrate cached session immediately so pages fetch data without waiting on Firebase Auth handshake
+    // Verify cached token cleanly against backend /auth/me before elevating client state
     if (savedToken && savedUser) {
       try {
         const parsed = JSON.parse(savedUser) as UserProfile;
-        const resolved = resolveLocalAuthorizedProfile(parsed.email || '');
-        if (resolved) {
-          hydratedEmail = resolved.email.toLowerCase();
+        if (parsed?.email) {
+          hydratedEmail = parsed.email.toLowerCase().trim();
           setToken(savedToken);
-          setUser({ ...resolved, ...parsed, role: resolved.role, allowedCompanies: resolved.allowedCompanies });
-          setIsLoading(false);
-
           apiRequest<{ user: UserProfile }>('/auth/me')
             .then((res) => {
               if (res.user) {
                 setUser(res.user);
                 localStorage.setItem('ambica_user', JSON.stringify(res.user));
+              } else {
+                clearSession(true);
               }
             })
             .catch(async (err) => {
@@ -256,9 +193,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
                 } else {
                   clearSession(true);
                 }
-              } else if (err instanceof ApiError && (err.status === 401 || err.status === 403)) {
+              } else {
                 clearSession(true);
               }
+            })
+            .finally(() => {
+              setIsLoading(false);
             });
         } else {
           clearSession(true);

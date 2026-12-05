@@ -19,7 +19,7 @@ import {
   Eye,
 } from 'lucide-react';
 import { Header } from '../components/layout/Header';
-import { apiRequest, getAuthenticatedDocumentUrl } from '../lib/api';
+import { apiRequest, openAuthenticatedDocument } from '../lib/api';
 import { getDocumentDetailHref, getSourceDocumentHref } from '../lib/document-links';
 import { DashboardStats, DocLogEntry, CompanyEntity } from '../types';
 import { useAuth } from '../lib/auth-context';
@@ -306,20 +306,21 @@ export default function DashboardPage() {
                             <Eye className="w-3 h-3 text-slate-500" />
                             <span className="hidden sm:inline">Details</span>
                           </Link>
-                          <a
-                            href={getAuthenticatedDocumentUrl(
-                              doc.pdfUrl ||
-                                `/api/documents/view?type=${doc.type.toLowerCase()}&id=${encodeURIComponent(
-                                  doc.documentNo
-                                )}`
-                            )}
-                            target="_blank"
-                            rel="noopener noreferrer"
+                          <button
+                            type="button"
+                            onClick={() =>
+                              openAuthenticatedDocument(
+                                doc.pdfUrl ||
+                                  `/api/documents/view?type=${doc.type.toLowerCase()}&id=${encodeURIComponent(
+                                    doc.documentNo
+                                  )}`
+                              )
+                            }
                             className="inline-flex items-center gap-1 px-2 py-1 bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 rounded-md text-[11px] font-medium transition-colors"
                           >
                             <Printer className="w-3 h-3 text-slate-500" />
                             <span className="hidden sm:inline">PDF</span>
-                          </a>
+                          </button>
                         </div>
                       </td>
                     </tr>

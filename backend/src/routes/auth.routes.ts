@@ -3,10 +3,11 @@ import { AuthService } from '../services/auth.service';
 import { AuditService } from '../services/audit.service';
 import { IpApprovalService } from '../services/ip-approval.service';
 import { authMiddleware, requireRole, AuthenticatedRequest } from '../middleware/auth.middleware';
+import { authRateLimiter } from '../middleware/rate-limit.middleware';
 
 export const authRouter = Router();
 
-authRouter.post('/verify', async (req: Request, res: Response) => {
+authRouter.post('/verify', authRateLimiter, async (req: Request, res: Response) => {
   try {
     const { idToken } = req.body;
     if (!idToken) {
@@ -50,7 +51,7 @@ authRouter.post('/verify', async (req: Request, res: Response) => {
 });
 
 // Passwordless login is permanently disabled in hardened mode.
-authRouter.post('/login-as', async (req: Request, res: Response) => {
+authRouter.post('/login-as', authRateLimiter, async (req: Request, res: Response) => {
   const ip = AuditService.getClientIp(req);
   const userAgent = req.headers['user-agent'] || 'Unknown Device';
   AuditService.recordLogin({

@@ -6,7 +6,7 @@ import { History, Search, Filter, Printer, Eye } from 'lucide-react';
 import { Header } from '../../components/layout/Header';
 import { CompanyTabs } from '../../components/common/CompanyTabs';
 import { AdminDeleteButton } from '../../components/common/AdminDeleteButton';
-import { apiRequest, getAuthenticatedDocumentUrl } from '../../lib/api';
+import { apiRequest, openAuthenticatedDocument } from '../../lib/api';
 import { getDocumentDetailHref, getSourceDocumentHref } from '../../lib/document-links';
 import { DocLogEntry, CompanyEntity } from '../../types';
 import { useCompany } from '../../lib/company-context';
@@ -230,12 +230,13 @@ export default function DocumentHistoryPage() {
                               <Eye className="w-3.5 h-3.5 text-slate-600" />
                               <span className="hidden xl:inline">Details</span>
                             </Link>
-                            <a
-                              href={getAuthenticatedDocumentUrl(
-                                doc.pdfUrl || `/api/documents/view?type=${doc.type.toLowerCase()}&id=${encodeURIComponent(doc.documentNo)}`
-                              )}
-                              target="_blank"
-                              rel="noopener noreferrer"
+                            <button
+                              type="button"
+                              onClick={() =>
+                                openAuthenticatedDocument(
+                                  doc.pdfUrl || `/api/documents/view?type=${doc.type.toLowerCase()}&id=${encodeURIComponent(doc.documentNo)}`
+                                )
+                              }
                               className={`inline-flex items-center gap-1 px-2 py-1 rounded text-xs font-semibold shadow-2xs transition-colors border ${
                                 isPanels
                                   ? 'bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border-indigo-200'
@@ -245,7 +246,7 @@ export default function DocumentHistoryPage() {
                             >
                               <Printer className={`w-3.5 h-3.5 ${isPanels ? 'text-indigo-600' : 'text-orange-600'}`} />
                               <span className="hidden sm:inline">PDF</span>
-                            </a>
+                            </button>
                             <AdminDeleteButton
                               label={`${doc.type} Log ${doc.documentNo}`}
                               endpoint={`/documents/history?type=${encodeURIComponent(doc.type)}&documentNo=${encodeURIComponent(doc.documentNo)}&company=${doc.company || (isPanels ? 'AMBICA_PANELS' : 'AMBICA_ENGINEERS')}`}

@@ -265,8 +265,6 @@ export default function AdminAuditPage() {
 
       if (activeToken) {
         headers['Authorization'] = `Bearer ${activeToken}`;
-        const sep = fetchUrl.includes('?') ? '&' : '?';
-        fetchUrl = `${fetchUrl}${sep}token=${encodeURIComponent(activeToken)}`;
       }
 
       const res = await fetch(fetchUrl, { headers });
