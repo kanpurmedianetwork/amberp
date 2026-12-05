@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
-import { Lock, Mail, Eye, EyeOff, Loader2, AlertCircle, CheckCircle2, ArrowRight, ShieldCheck } from 'lucide-react';
+import { Lock, Mail, Eye, EyeOff, Loader2, AlertCircle, CheckCircle2, ArrowRight } from 'lucide-react';
 import { useAuth } from '../../lib/auth-context';
 import { sendPasswordResetEmail } from 'firebase/auth';
 import { auth } from '../../lib/firebase';
@@ -77,11 +77,7 @@ export function LoginPage() {
           </div>
         </div>
 
-        <div className="space-y-4 border-t border-white/10 pt-6 max-w-sm">
-          <div className="flex items-center gap-2.5 text-xs text-slate-300">
-            <ShieldCheck className="w-4 h-4 text-emerald-400 flex-shrink-0" />
-            <span>Role-scoped access &amp; network IP verification enabled</span>
-          </div>
+        <div className="border-t border-white/10 pt-6 max-w-sm">
           <div className="text-[11px] text-slate-500">
             Ambica Engineers &amp; Lubricants Ltd. &bull; Noida, India
           </div>
