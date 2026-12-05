@@ -74,13 +74,7 @@ service cloud.firestore {
     }
 
     function isStaff() {
-      return isAuthenticated() && (
-        request.auth.token.email == 'mohit@ambicaengineers.in' ||
-        request.auth.token.email == 'sales@ambicaengineers.in' ||
-        request.auth.token.email == 'operations@ambicaengineers.in' ||
-        request.auth.token.email == 'marketing@ambicaengineers.in' ||
-        request.auth.token.email == 'accounts@ambicaengineers.in'
-      );
+      return isPrimaryAdmin();
     }
 
     // Default deny all unmatched collections
