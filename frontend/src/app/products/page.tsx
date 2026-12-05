@@ -236,9 +236,9 @@ export default function ProductsPage() {
         )}
 
         {/* Controls Bar */}
-        <div className="flex flex-col sm:flex-row items-center justify-between gap-4 bg-white p-4 rounded-xl border border-slate-200/80 shadow-2xs">
-          <div className="flex items-center gap-3 w-full sm:w-auto">
-            <div className="relative w-full sm:w-80">
+        <div className="flex flex-wrap items-center justify-between gap-3 bg-white p-3.5 sm:p-4 rounded-xl border border-slate-200/80 shadow-2xs">
+          <div className="flex flex-wrap items-center gap-3 w-full sm:w-auto flex-1 min-w-0">
+            <div className="relative flex-1 min-w-[200px] sm:max-w-xs">
               <Search className="w-4 h-4 absolute left-3 top-2.5 text-slate-400" />
               <input
                 type="text"
@@ -259,7 +259,7 @@ export default function ProductsPage() {
             </label>
           </div>
 
-          <div className="flex items-center gap-3 w-full sm:w-auto justify-end">
+          <div className="flex items-center gap-3 w-full sm:w-auto justify-between sm:justify-end flex-shrink-0">
             <span className="text-xs text-slate-500 font-medium tabular-nums">
               Showing <b>{products.length}</b> items
             </span>
@@ -292,18 +292,18 @@ export default function ProductsPage() {
 
         {/* Product Table */}
         <div className="bg-white rounded-xl border border-slate-200/80 shadow-2xs overflow-hidden">
-          <div className="overflow-x-auto">
+          <div className="overflow-auto max-h-[calc(100dvh-16rem)] min-h-[280px] w-full">
             <table className="w-full text-xs text-left">
-              <thead className="bg-slate-50/80 text-slate-600 font-medium border-b border-slate-200/80">
+              <thead className="sticky top-0 z-10 bg-slate-50/95 backdrop-blur-xs text-slate-600 font-medium border-b border-slate-200/80">
                 <tr>
-                  <th className="px-4 py-3">Product ID</th>
-                  <th className="px-4 py-3">Entity</th>
-                  <th className="px-4 py-3">Product Description</th>
-                  <th className="px-4 py-3 text-right">Current Price</th>
-                  <th className="px-4 py-3 text-right">Old Price</th>
-                  <th className="px-4 py-3">Status</th>
-                  <th className="px-4 py-3">Notes</th>
-                  {isAdmin && <th className="px-4 py-3 text-right">Actions</th>}
+                  <th className="px-2.5 sm:px-3.5 py-2.5 whitespace-nowrap">Product ID</th>
+                  <th className="px-2.5 sm:px-3 py-2.5 hidden sm:table-cell whitespace-nowrap">Entity</th>
+                  <th className="px-2.5 sm:px-3.5 py-2.5">Product Description</th>
+                  <th className="px-2.5 sm:px-3.5 py-2.5 text-right whitespace-nowrap">Current Price</th>
+                  <th className="px-2.5 sm:px-3.5 py-2.5 text-right hidden md:table-cell whitespace-nowrap">Old Price</th>
+                  <th className="px-2.5 sm:px-3 py-2.5 hidden sm:table-cell whitespace-nowrap">Status</th>
+                  <th className="px-2.5 sm:px-3.5 py-2.5 hidden 2xl:table-cell">Notes</th>
+                  {isAdmin && <th className="px-2.5 sm:px-3.5 py-2.5 text-right whitespace-nowrap">Actions</th>}
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
@@ -324,7 +324,7 @@ export default function ProductsPage() {
                     const isPanels = p.company === 'AMBICA_PANELS';
                     return (
                       <tr key={p.id} className="hover:bg-slate-50/80 transition-colors">
-                        <td className="px-4 py-3 font-mono font-semibold text-slate-700 whitespace-nowrap">
+                        <td className="px-2.5 sm:px-3.5 py-2.5 font-mono font-semibold text-slate-700 whitespace-nowrap">
                           {canManageProducts ? (
                             <button
                               type="button"
@@ -337,7 +337,7 @@ export default function ProductsPage() {
                             p.id
                           )}
                         </td>
-                        <td className="px-4 py-3">
+                        <td className="px-2.5 sm:px-3 py-2.5 hidden sm:table-cell">
                           <span
                             className={`inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-bold uppercase border ${
                               isPanels
@@ -348,30 +348,40 @@ export default function ProductsPage() {
                             {isPanels ? 'AP' : 'AE'}
                           </span>
                         </td>
-                        <td className="px-4 py-3 font-medium text-slate-900 max-w-md">
+                        <td className="px-2.5 sm:px-3.5 py-2.5 font-medium text-slate-900 min-w-[160px] max-w-[300px]">
                           {canManageProducts ? (
                             <button
                               type="button"
                               onClick={() => openEditModal(p)}
-                              className="text-left hover:text-orange-700 hover:underline cursor-pointer"
+                              className="text-left hover:text-orange-700 hover:underline cursor-pointer break-words"
                             >
                               {p.description}
                             </button>
                           ) : (
-                            p.description
+                            <span className="break-words">{p.description}</span>
+                          )}
+                          {p.notes && (
+                            <div className="text-[10px] text-slate-500 font-normal truncate 2xl:hidden mt-0.5">
+                              {p.notes}
+                            </div>
                           )}
                         </td>
-                        <td className="px-4 py-3 text-right font-mono font-semibold text-slate-900 tabular-nums whitespace-nowrap">
-                          {formatInr(p.defaultPrice)}
+                        <td className="px-2.5 sm:px-3.5 py-2.5 text-right font-mono font-semibold text-slate-900 tabular-nums whitespace-nowrap">
+                          <div>{formatInr(p.defaultPrice)}</div>
+                          {p.oldPrice && p.oldPrice > 0 ? (
+                            <div className="text-[10px] text-slate-400 line-through md:hidden">
+                              {formatInr(p.oldPrice)}
+                            </div>
+                          ) : null}
                         </td>
-                        <td className="px-4 py-3 text-right font-mono text-slate-500 tabular-nums whitespace-nowrap">
+                        <td className="px-2.5 sm:px-3.5 py-2.5 text-right font-mono text-slate-500 tabular-nums hidden md:table-cell whitespace-nowrap">
                           {p.oldPrice && p.oldPrice > 0 ? (
                             <span className="line-through decoration-slate-400">{formatInr(p.oldPrice)}</span>
                           ) : (
                             '—'
                           )}
                         </td>
-                        <td className="px-4 py-3 whitespace-nowrap">
+                        <td className="px-2.5 sm:px-3 py-2.5 hidden sm:table-cell whitespace-nowrap">
                           {p.active ? (
                             <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
                               <CheckCircle2 className="w-3 h-3" />
@@ -384,23 +394,25 @@ export default function ProductsPage() {
                             </span>
                           )}
                         </td>
-                        <td className="px-4 py-3 text-slate-500 max-w-xs truncate">{p.notes || '—'}</td>
+                        <td className="px-2.5 sm:px-3.5 py-2.5 text-slate-500 max-w-[180px] truncate hidden 2xl:table-cell">{p.notes || '—'}</td>
                         {isAdmin && (
-                          <td className="px-4 py-3 text-right space-x-1.5 whitespace-nowrap">
-                            <button
-                              type="button"
-                              onClick={() => openEditModal(p)}
-                              className="inline-flex items-center gap-1 px-2.5 py-1.5 bg-white hover:bg-slate-50 text-slate-700 border border-slate-300 rounded text-[11px] font-medium transition-colors"
-                              title="Edit product description & pricing"
-                            >
-                              <Edit className="w-3 h-3 text-slate-600" />
-                              <span>Edit</span>
-                            </button>
-                            <AdminDeleteButton
-                              label={`Product ${p.id} (${p.description})`}
-                              endpoint={`/products?id=${encodeURIComponent(p.id)}&company=${p.company || 'AMBICA_ENGINEERS'}`}
-                              onDeleted={fetchProducts}
-                            />
+                          <td className="px-2.5 sm:px-3.5 py-2.5 text-right whitespace-nowrap">
+                            <div className="inline-flex items-center justify-end gap-1.5">
+                              <button
+                                type="button"
+                                onClick={() => openEditModal(p)}
+                                className="inline-flex items-center gap-1 px-2 py-1.5 bg-white hover:bg-slate-50 text-slate-700 border border-slate-300 rounded text-[11px] font-medium transition-colors"
+                                title="Edit product description & pricing"
+                              >
+                                <Edit className="w-3 h-3 text-slate-600" />
+                                <span className="hidden sm:inline">Edit</span>
+                              </button>
+                              <AdminDeleteButton
+                                label={`Product ${p.id} (${p.description})`}
+                                endpoint={`/products?id=${encodeURIComponent(p.id)}&company=${p.company || 'AMBICA_ENGINEERS'}`}
+                                onDeleted={fetchProducts}
+                              />
+                            </div>
                           </td>
                         )}
                       </tr>
@@ -414,8 +426,14 @@ export default function ProductsPage() {
 
         {/* Create / Edit Product & Pricing Modal */}
         {modalMode && (
-          <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-2 sm:p-4 z-50 overflow-y-auto">
-            <div className="bg-white rounded-xl shadow-xl max-w-md w-full border border-slate-200 overflow-hidden my-4">
+          <div
+            className="fixed inset-0 bg-slate-900/50 backdrop-blur-xs flex justify-center items-start sm:items-center p-2 sm:p-4 z-50 overflow-y-auto"
+            onClick={closeModal}
+          >
+            <div
+              className="bg-white rounded-xl shadow-xl max-w-md w-full border border-slate-200 overflow-hidden my-auto max-h-[92dvh] flex flex-col"
+              onClick={(e) => e.stopPropagation()}
+            >
               <div className="px-5 py-4 border-b border-slate-200 flex items-center justify-between bg-slate-50">
                 <div className="flex items-center gap-2 min-w-0">
                   <Package className="w-4 h-4 text-slate-700 flex-shrink-0" />
@@ -434,7 +452,7 @@ export default function ProductsPage() {
                 </button>
               </div>
 
-              <form onSubmit={handleSubmitProduct} className="p-5 space-y-4 text-xs">
+              <form onSubmit={handleSubmitProduct} className="p-4 sm:p-5 space-y-4 text-xs flex-1 min-h-0 overflow-y-auto">
                 {modalError && (
                   <div className="p-2.5 bg-red-50 border border-red-200 text-red-800 rounded-lg flex items-center gap-2">
                     <AlertCircle className="w-4 h-4 flex-shrink-0" />

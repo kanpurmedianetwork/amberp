@@ -234,15 +234,15 @@ export default function DashboardPage() {
             </Link>
           </div>
 
-          <div className="overflow-x-auto">
+          <div className="overflow-auto max-h-[60dvh] w-full">
             <table className="w-full text-xs text-left">
-              <thead className="bg-slate-50/80 text-slate-500 font-medium border-b border-slate-200/80">
+              <thead className="sticky top-0 z-10 bg-slate-50/95 backdrop-blur-xs text-slate-500 font-medium border-b border-slate-200/80">
                 <tr>
-                  <th className="px-4 py-2.5">Type</th>
-                  <th className="px-4 py-2.5">Document No</th>
-                  <th className="px-4 py-2.5">Source Ref</th>
-                  <th className="px-4 py-2.5">Customer</th>
-                  <th className="px-4 py-2.5 text-right">Action</th>
+                  <th className="px-3 sm:px-4 py-2.5 whitespace-nowrap">Type</th>
+                  <th className="px-3 sm:px-4 py-2.5 whitespace-nowrap">Document No</th>
+                  <th className="px-3 sm:px-4 py-2.5 hidden md:table-cell whitespace-nowrap">Source Ref</th>
+                  <th className="px-3 sm:px-4 py-2.5">Customer</th>
+                  <th className="px-3 sm:px-4 py-2.5 text-right whitespace-nowrap">Action</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
@@ -287,7 +287,7 @@ export default function DashboardPage() {
                           {doc.documentNo}
                         </Link>
                       </td>
-                      <td className="px-4 py-3 font-mono text-slate-500 whitespace-nowrap">
+                      <td className="px-3 sm:px-4 py-2.5 font-mono text-slate-500 hidden md:table-cell whitespace-nowrap">
                         {doc.sourceDocument ? (
                           <Link href={sourceHref} className="hover:text-slate-900 hover:underline">
                             {doc.sourceDocument}
@@ -296,29 +296,31 @@ export default function DashboardPage() {
                           '—'
                         )}
                       </td>
-                      <td className="px-4 py-3 font-medium text-slate-800">{doc.customer}</td>
-                      <td className="px-4 py-3 text-right whitespace-nowrap space-x-1.5">
-                        <Link
-                          href={detailHref}
-                          className="inline-flex items-center gap-1 px-2.5 py-1 bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 rounded-md text-[11px] font-medium transition-colors"
-                        >
-                          <Eye className="w-3 h-3 text-slate-500" />
-                          <span>Details</span>
-                        </Link>
-                        <a
-                          href={getAuthenticatedDocumentUrl(
-                            doc.pdfUrl ||
-                              `/api/documents/view?type=${doc.type.toLowerCase()}&id=${encodeURIComponent(
-                                doc.documentNo
-                              )}`
-                          )}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="inline-flex items-center gap-1.5 px-2.5 py-1 bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 rounded-md text-[11px] font-medium transition-colors"
-                        >
-                          <Printer className="w-3 h-3 text-slate-500" />
-                          <span>View PDF</span>
-                        </a>
+                      <td className="px-3 sm:px-4 py-2.5 font-medium text-slate-800 min-w-[130px] max-w-[240px] break-words">{doc.customer}</td>
+                      <td className="px-3 sm:px-4 py-2.5 text-right whitespace-nowrap">
+                        <div className="inline-flex items-center justify-end gap-1.5">
+                          <Link
+                            href={detailHref}
+                            className="inline-flex items-center gap-1 px-2 py-1 bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 rounded-md text-[11px] font-medium transition-colors"
+                          >
+                            <Eye className="w-3 h-3 text-slate-500" />
+                            <span className="hidden sm:inline">Details</span>
+                          </Link>
+                          <a
+                            href={getAuthenticatedDocumentUrl(
+                              doc.pdfUrl ||
+                                `/api/documents/view?type=${doc.type.toLowerCase()}&id=${encodeURIComponent(
+                                  doc.documentNo
+                                )}`
+                            )}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-1 px-2 py-1 bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 rounded-md text-[11px] font-medium transition-colors"
+                          >
+                            <Printer className="w-3 h-3 text-slate-500" />
+                            <span className="hidden sm:inline">PDF</span>
+                          </a>
+                        </div>
                       </td>
                     </tr>
                   );

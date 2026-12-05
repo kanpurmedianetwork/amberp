@@ -143,9 +143,9 @@ export default function EnquiriesPage() {
         </div>
 
         {/* Controls Bar */}
-        <div className="flex flex-col sm:flex-row items-center justify-between gap-4 bg-white p-4 rounded-lg border border-slate-200 shadow-sm">
-          <div className="flex items-center gap-3 w-full sm:w-auto">
-            <div className="relative w-full sm:w-80">
+        <div className="flex flex-wrap items-center justify-between gap-3 bg-white p-3.5 sm:p-4 rounded-lg border border-slate-200 shadow-sm">
+          <div className="flex flex-wrap items-center gap-3 w-full sm:w-auto flex-1 min-w-0">
+            <div className="relative flex-1 min-w-[200px] sm:max-w-xs">
               <Search className="w-4 h-4 absolute left-3 top-2.5 text-slate-400" />
               <input
                 type="text"
@@ -169,7 +169,7 @@ export default function EnquiriesPage() {
             </select>
           </div>
 
-          <div className="flex items-center gap-3 w-full sm:w-auto justify-end">
+          <div className="flex items-center gap-3 w-full sm:w-auto justify-between sm:justify-end flex-shrink-0">
             <span className="text-xs text-slate-500 font-medium">
               Showing <b>{enquiries.length}</b> enquiries
             </span>
@@ -194,18 +194,18 @@ export default function EnquiriesPage() {
 
         {/* Enquiries Table */}
         <div className="bg-white rounded-lg border border-slate-200 shadow-sm overflow-hidden">
-          <div className="overflow-x-auto">
+          <div className="overflow-auto max-h-[calc(100dvh-16rem)] min-h-[280px] w-full">
             <table className="w-full text-xs text-left">
-              <thead className="bg-slate-50 text-slate-600 font-semibold border-b border-slate-200">
+              <thead className="sticky top-0 z-10 bg-slate-50/95 backdrop-blur-xs text-slate-600 font-semibold border-b border-slate-200">
                 <tr>
-                  <th className="px-4 py-3">Enquiry ID</th>
-                  <th className="px-4 py-3">Entity</th>
-                  <th className="px-4 py-3">Date</th>
-                  <th className="px-4 py-3">Customer</th>
-                  <th className="px-4 py-3">Location / Contact</th>
-                  <th className="px-4 py-3">Items Summary</th>
-                  <th className="px-4 py-3">Status</th>
-                  <th className="px-4 py-3 text-right">Actions</th>
+                  <th className="px-2.5 sm:px-3.5 py-2.5 whitespace-nowrap">Enquiry ID</th>
+                  <th className="px-2.5 sm:px-3 py-2.5 hidden sm:table-cell whitespace-nowrap">Entity</th>
+                  <th className="px-2.5 sm:px-3.5 py-2.5 hidden md:table-cell whitespace-nowrap">Date</th>
+                  <th className="px-2.5 sm:px-3.5 py-2.5">Customer</th>
+                  <th className="px-2.5 sm:px-3.5 py-2.5 hidden xl:table-cell">Location / Contact</th>
+                  <th className="px-2.5 sm:px-3.5 py-2.5 hidden 2xl:table-cell">Items Summary</th>
+                  <th className="px-2.5 sm:px-3.5 py-2.5 whitespace-nowrap">Status</th>
+                  <th className="px-2.5 sm:px-3.5 py-2.5 text-right whitespace-nowrap">Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
@@ -230,7 +230,7 @@ export default function EnquiriesPage() {
                         onClick={() => handleOpenEnquiry(enq, 'overview')}
                         className="hover:bg-slate-50 transition-colors cursor-pointer"
                       >
-                        <td className={`px-4 py-3 font-mono font-bold ${isPanels ? 'text-indigo-600' : 'text-orange-600'}`}>
+                        <td className={`px-2.5 sm:px-3.5 py-2.5 font-mono font-bold whitespace-nowrap ${isPanels ? 'text-indigo-600' : 'text-orange-600'}`}>
                           <button
                             type="button"
                             onClick={(e) => {
@@ -251,8 +251,9 @@ export default function EnquiriesPage() {
                               </span>
                             )}
                           </button>
+                          <div className="text-[10px] font-normal text-slate-400 md:hidden mt-0.5">{enq.date}</div>
                         </td>
-                        <td className="px-4 py-3">
+                        <td className="px-2.5 sm:px-3 py-2.5 hidden sm:table-cell">
                           <span
                             className={`inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-extrabold uppercase border ${
                               isPanels
@@ -263,30 +264,30 @@ export default function EnquiriesPage() {
                             {isPanels ? 'AP' : 'AE'}
                           </span>
                         </td>
-                        <td className="px-4 py-3 text-slate-600 font-mono">{enq.date}</td>
-                        <td className="px-4 py-3">
-                          <div className="font-semibold text-slate-900">{enq.customer}</div>
+                        <td className="px-2.5 sm:px-3.5 py-2.5 text-slate-600 font-mono hidden md:table-cell whitespace-nowrap">{enq.date}</td>
+                        <td className="px-2.5 sm:px-3.5 py-2.5 min-w-[150px] max-w-[240px]">
+                          <div className="font-semibold text-slate-900 break-words">{enq.customer}</div>
                           <div
-                            className="text-[10px] text-slate-500 flex items-center gap-1 mt-0.5"
+                            className="text-[10px] text-slate-500 flex flex-wrap items-center gap-1 mt-0.5"
                             title={`Generated by ${enq.createdByName || enq.assignedPerson || 'Sales Executive'} • Origin IP: ${enq.createdByIp || 'Recorded'}`}
                           >
                             <span className="text-slate-400">By:</span>
                             <span className="font-medium text-slate-700">{enq.createdByName || enq.assignedPerson || 'Sales'}</span>
                             {enq.createdByIp && enq.createdByIp !== 'Recorded' && (
-                              <span className="font-mono text-slate-400">({enq.createdByIp})</span>
+                              <span className="font-mono text-slate-400 hidden sm:inline">({enq.createdByIp})</span>
                             )}
                           </div>
                         </td>
-                        <td className="px-4 py-3 text-slate-600">
+                        <td className="px-2.5 sm:px-3.5 py-2.5 text-slate-600 hidden xl:table-cell">
                           <div>{enq.city ? `${enq.city}, ${enq.state}` : '-'}</div>
                           {enq.contactPerson && (
                             <div className="text-[10px] text-slate-400">Attn: {enq.contactPerson}</div>
                           )}
                         </td>
-                        <td className="px-4 py-3 text-slate-700 max-w-xs truncate" title={enq.allSummary}>
+                        <td className="px-2.5 sm:px-3.5 py-2.5 text-slate-700 max-w-[200px] truncate hidden 2xl:table-cell" title={enq.allSummary}>
                           {enq.allSummary || `${enq.items?.length || 0} item(s)`}
                         </td>
-                        <td className="px-4 py-3">
+                        <td className="px-2.5 sm:px-3.5 py-2.5 whitespace-nowrap">
                           <span
                             className={`font-bold px-2 py-0.5 rounded text-[10px] uppercase inline-block ${
                               enq.status === 'Open'
@@ -302,69 +303,75 @@ export default function EnquiriesPage() {
                           </span>
                         </td>
                         <td
-                          className="px-4 py-3 text-right space-x-1.5 whitespace-nowrap"
+                          className="px-2.5 sm:px-3.5 py-2.5 text-right whitespace-nowrap"
                           onClick={(e) => e.stopPropagation()}
                         >
-                          <button
-                            type="button"
-                            onClick={() => handleOpenEnquiry(enq, 'overview')}
-                            className="inline-flex items-center gap-1 px-2.5 py-1 bg-white hover:bg-slate-50 text-slate-700 border border-slate-300 rounded text-[11px] font-semibold transition-colors shadow-2xs"
-                            title="View full enquiry details"
-                          >
-                            <Eye className="w-3 h-3 text-slate-600" />
-                            <span>Details</span>
-                          </button>
-                          {canCreateEnquiry && (
+                          <div className="inline-flex items-center justify-end gap-1">
                             <button
                               type="button"
-                              onClick={() => handleOpenEnquiry(enq, 'edit')}
-                              className="inline-flex items-center gap-1 px-2.5 py-1 bg-white hover:bg-slate-50 text-slate-700 border border-slate-300 rounded text-[11px] font-semibold transition-colors shadow-2xs"
-                              title="Edit enquiry items and details"
+                              onClick={() => handleOpenEnquiry(enq, 'overview')}
+                              className="inline-flex items-center gap-1 px-2 py-1 bg-white hover:bg-slate-50 text-slate-700 border border-slate-300 rounded text-[11px] font-semibold transition-colors shadow-2xs"
+                              title="View full enquiry details"
                             >
-                              <Edit className="w-3 h-3 text-blue-600" />
-                              <span>Edit</span>
+                              <Eye className="w-3 h-3 text-slate-600" />
+                              <span className="hidden xl:inline">Details</span>
                             </button>
-                          )}
-                          <button
-                            type="button"
-                            onClick={() => handleOpenEnquiry(enq, 'history')}
-                            className={`inline-flex items-center gap-1 px-2 py-1 rounded text-[11px] font-medium border transition-colors ${
-                              enq.versionHistory && enq.versionHistory.length > 0
-                                ? 'bg-amber-50 hover:bg-amber-100 text-amber-800 border-amber-300'
-                                : 'bg-slate-50 hover:bg-slate-100 text-slate-600 border-slate-200'
-                            }`}
-                            title="View version history, creator info, and snapshots"
-                          >
-                            <History className="w-3 h-3 text-amber-600" />
-                            <span>{enq.versionHistory && enq.versionHistory.length > 0 ? `v${enq.version || 1} (${enq.versionHistory.length})` : `v${enq.version || 1}`}</span>
-                          </button>
-                          {canGenerateQuotation && (
-                            <Link
-                              href={`/quotations?enquiry=${encodeURIComponent(enq.id)}`}
-                              className={`inline-flex items-center gap-1 px-2.5 py-1 rounded text-[11px] font-semibold transition-colors border ${
-                                isPanels
-                                  ? 'bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border-indigo-200'
-                                  : 'bg-orange-50 hover:bg-orange-100 text-orange-700 border-orange-200'
+                            {canCreateEnquiry && (
+                              <button
+                                type="button"
+                                onClick={() => handleOpenEnquiry(enq, 'edit')}
+                                className="inline-flex items-center gap-1 px-2 py-1 bg-white hover:bg-slate-50 text-slate-700 border border-slate-300 rounded text-[11px] font-semibold transition-colors shadow-2xs"
+                                title="Edit enquiry items and details"
+                              >
+                                <Edit className="w-3 h-3 text-blue-600" />
+                                <span className="hidden lg:inline">Edit</span>
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              onClick={() => handleOpenEnquiry(enq, 'history')}
+                              className={`inline-flex items-center gap-1 px-2 py-1 rounded text-[11px] font-medium border transition-colors ${
+                                enq.versionHistory && enq.versionHistory.length > 0
+                                  ? 'bg-amber-50 hover:bg-amber-100 text-amber-800 border-amber-300'
+                                  : 'bg-slate-50 hover:bg-slate-100 text-slate-600 border-slate-200'
                               }`}
+                              title="View version history, creator info, and snapshots"
                             >
-                              <FileText className="w-3 h-3" />
-                              <span>Quote</span>
-                            </Link>
-                          )}
-                          {canConvertOrder && (
-                            <Link
-                              href={`/orders?convert=${encodeURIComponent(enq.id)}`}
-                              className="inline-flex items-center gap-1 px-2.5 py-1 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 rounded text-[11px] font-semibold transition-colors"
-                            >
-                              <ShoppingCart className="w-3 h-3" />
-                              <span>Order</span>
-                            </Link>
-                          )}
-                          <AdminDeleteButton
-                            label={`Enquiry ${enq.id} (${enq.customer})`}
-                            endpoint={`/enquiries?id=${encodeURIComponent(enq.id)}&company=${enq.company || (isPanels ? 'AMBICA_PANELS' : 'AMBICA_ENGINEERS')}`}
-                            onDeleted={fetchEnquiries}
-                          />
+                              <History className="w-3 h-3 text-amber-600" />
+                              <span className="hidden xl:inline">
+                                {enq.versionHistory && enq.versionHistory.length > 0 ? `v${enq.version || 1} (${enq.versionHistory.length})` : `v${enq.version || 1}`}
+                              </span>
+                            </button>
+                            {canGenerateQuotation && (
+                              <Link
+                                href={`/quotations?enquiry=${encodeURIComponent(enq.id)}`}
+                                className={`inline-flex items-center gap-1 px-2 py-1 rounded text-[11px] font-semibold transition-colors border ${
+                                  isPanels
+                                    ? 'bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border-indigo-200'
+                                    : 'bg-orange-50 hover:bg-orange-100 text-orange-700 border-orange-200'
+                                }`}
+                                title="Generate quotation"
+                              >
+                                <FileText className="w-3 h-3" />
+                                <span className="hidden sm:inline">Quote</span>
+                              </Link>
+                            )}
+                            {canConvertOrder && (
+                              <Link
+                                href={`/orders?convert=${encodeURIComponent(enq.id)}`}
+                                className="inline-flex items-center gap-1 px-2 py-1 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 rounded text-[11px] font-semibold transition-colors"
+                                title="Convert to sales order"
+                              >
+                                <ShoppingCart className="w-3 h-3" />
+                                <span className="hidden sm:inline">Order</span>
+                              </Link>
+                            )}
+                            <AdminDeleteButton
+                              label={`Enquiry ${enq.id} (${enq.customer})`}
+                              endpoint={`/enquiries?id=${encodeURIComponent(enq.id)}&company=${enq.company || (isPanels ? 'AMBICA_PANELS' : 'AMBICA_ENGINEERS')}`}
+                              onDeleted={fetchEnquiries}
+                            />
+                          </div>
                         </td>
                       </tr>
                     );

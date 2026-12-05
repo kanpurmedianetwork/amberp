@@ -230,11 +230,11 @@ export function EnquiryModal({
 
   return (
     <div
-      className="fixed inset-0 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 z-50 overflow-y-auto animate-in fade-in duration-150"
+      className="fixed inset-0 bg-slate-900/60 backdrop-blur-xs flex justify-center items-start sm:items-center p-2 sm:p-4 z-50 overflow-y-auto animate-in fade-in duration-150"
       onClick={onClose}
     >
       <div
-        className="bg-white rounded-xl shadow-2xl max-w-5xl w-full border border-slate-200 overflow-hidden flex flex-col max-h-[92vh]"
+        className="bg-white rounded-xl shadow-2xl max-w-5xl w-full border border-slate-200 overflow-hidden my-auto flex flex-col max-h-[92dvh]"
         onClick={(e) => e.stopPropagation()}
       >
         {/* MODAL HEADER */}
@@ -365,7 +365,7 @@ export function EnquiryModal({
         )}
 
         {/* MODAL BODY */}
-        <div className="p-5 overflow-y-auto flex-1 bg-slate-50/50">
+        <div className="p-4 sm:p-5 overflow-y-auto flex-1 min-h-0 bg-slate-50/50">
           {/* TAB 1: EDIT ENQUIRY & ITEMS */}
           {activeTab === 'edit' && (
             <form onSubmit={handleSave} className="space-y-4">
@@ -474,12 +474,12 @@ export function EnquiryModal({
                   </button>
                 </div>
 
-                <div className="overflow-x-auto">
+                <div className="overflow-x-auto md:overflow-visible">
                   <table className="w-full text-xs text-left">
                     <thead className="bg-slate-50 text-slate-600 font-semibold border-b border-slate-200">
                       <tr>
                         <th className="px-2.5 py-2 w-10 text-center">#</th>
-                        <th className="px-2.5 py-2">Item Description / Specifications *</th>
+                        <th className="px-2.5 py-2 min-w-[200px]">Item Description / Specifications *</th>
                         <th className="px-2.5 py-2 w-28 text-center">HSN Code</th>
                         <th className="px-2.5 py-2 w-24 text-center">Qty *</th>
                         <th className="px-2.5 py-2 w-32 text-right">Unit Rate (₹)</th>

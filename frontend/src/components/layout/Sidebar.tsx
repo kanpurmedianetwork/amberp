@@ -101,7 +101,7 @@ export function Sidebar() {
       )}
 
       <aside
-        className={`fixed inset-y-0 left-0 z-50 w-60 bg-[#111318] border-r border-white/[0.08] text-slate-300 flex flex-col flex-shrink-0 h-screen lg:sticky lg:top-0 transform transition-transform duration-200 ease-out lg:translate-x-0 ${
+        className={`fixed inset-y-0 left-0 z-50 w-60 bg-[#111318] border-r border-white/[0.08] text-slate-300 flex flex-col flex-shrink-0 h-[100dvh] lg:h-screen lg:sticky lg:top-0 transform transition-transform duration-200 ease-out lg:translate-x-0 ${
           mobileMenuOpen ? 'translate-x-0 shadow-2xl' : '-translate-x-full'
         }`}
       >

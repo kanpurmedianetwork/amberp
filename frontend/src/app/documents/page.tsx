@@ -98,9 +98,9 @@ export default function DocumentHistoryPage() {
         </div>
 
         {/* Controls Bar */}
-        <div className="flex flex-col sm:flex-row items-center justify-between gap-4 bg-white p-4 rounded-lg border border-slate-200 shadow-sm">
-          <div className="flex items-center gap-3 w-full sm:w-auto">
-            <div className="relative w-full sm:w-80">
+        <div className="flex flex-wrap items-center justify-between gap-3 bg-white p-3.5 sm:p-4 rounded-lg border border-slate-200 shadow-sm">
+          <div className="flex flex-wrap items-center gap-3 w-full sm:w-auto flex-1 min-w-0">
+            <div className="relative flex-1 min-w-[200px] sm:max-w-xs">
               <Search className="w-4 h-4 absolute left-3 top-2.5 text-slate-400" />
               <input
                 type="text"
@@ -123,24 +123,24 @@ export default function DocumentHistoryPage() {
             </select>
           </div>
 
-          <div className="text-xs text-slate-500 font-medium">
+          <div className="text-xs text-slate-500 font-medium flex-shrink-0">
             Showing <b>{documents.length}</b> generated logs
           </div>
         </div>
 
         {/* Documents Table */}
         <div className="bg-white rounded-lg border border-slate-200 shadow-sm overflow-hidden">
-          <div className="overflow-x-auto">
+          <div className="overflow-auto max-h-[calc(100dvh-16rem)] min-h-[280px] w-full">
             <table className="w-full text-xs text-left">
-              <thead className="bg-slate-50 text-slate-600 font-semibold border-b border-slate-200">
+              <thead className="sticky top-0 z-10 bg-slate-50/95 backdrop-blur-xs text-slate-600 font-semibold border-b border-slate-200">
                 <tr>
-                  <th className="px-4 py-3">Timestamp</th>
-                  <th className="px-4 py-3">Entity</th>
-                  <th className="px-4 py-3">Type</th>
-                  <th className="px-4 py-3">Document Number</th>
-                  <th className="px-4 py-3">Source Ref</th>
-                  <th className="px-4 py-3">Customer</th>
-                  <th className="px-4 py-3 text-right">Downloads</th>
+                  <th className="px-2.5 sm:px-3.5 py-2.5 hidden xl:table-cell whitespace-nowrap">Timestamp</th>
+                  <th className="px-2.5 sm:px-3 py-2.5 hidden sm:table-cell whitespace-nowrap">Entity</th>
+                  <th className="px-2.5 sm:px-3.5 py-2.5 whitespace-nowrap">Type</th>
+                  <th className="px-2.5 sm:px-3.5 py-2.5 whitespace-nowrap">Document Number</th>
+                  <th className="px-2.5 sm:px-3.5 py-2.5 hidden lg:table-cell whitespace-nowrap">Source Ref</th>
+                  <th className="px-2.5 sm:px-3.5 py-2.5">Customer</th>
+                  <th className="px-2.5 sm:px-3.5 py-2.5 text-right whitespace-nowrap">Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
@@ -163,10 +163,10 @@ export default function DocumentHistoryPage() {
                     const sourceHref = getSourceDocumentHref(doc.type, doc.sourceDocument);
                     return (
                       <tr key={idx} className="hover:bg-slate-50 transition-colors">
-                        <td className="px-4 py-3 text-slate-500 font-mono text-[11px] whitespace-nowrap">
+                        <td className="px-2.5 sm:px-3.5 py-2.5 text-slate-500 font-mono text-[11px] hidden xl:table-cell whitespace-nowrap">
                           {doc.timestamp}
                         </td>
-                        <td className="px-4 py-3">
+                        <td className="px-2.5 sm:px-3 py-2.5 hidden sm:table-cell">
                           <span
                             className={`inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-extrabold uppercase border ${
                               isPanels
@@ -177,7 +177,7 @@ export default function DocumentHistoryPage() {
                             {isPanels ? 'AP' : 'AE'}
                           </span>
                         </td>
-                        <td className="px-4 py-3">
+                        <td className="px-2.5 sm:px-3.5 py-2.5 whitespace-nowrap">
                           <span
                             className={`font-bold px-2 py-0.5 rounded text-[10px] uppercase ${
                               doc.type === 'QUOTATION'
@@ -190,7 +190,7 @@ export default function DocumentHistoryPage() {
                             {doc.type}
                           </span>
                         </td>
-                        <td className={`px-4 py-3 font-mono font-bold ${isPanels ? 'text-indigo-600' : 'text-slate-900'}`}>
+                        <td className={`px-2.5 sm:px-3.5 py-2.5 font-mono font-bold whitespace-nowrap ${isPanels ? 'text-indigo-600' : 'text-slate-900'}`}>
                           <Link
                             href={detailHref}
                             className="hover:underline underline decoration-dotted underline-offset-2"
@@ -199,7 +199,7 @@ export default function DocumentHistoryPage() {
                             {doc.documentNo}
                           </Link>
                         </td>
-                        <td className="px-4 py-3 font-mono text-slate-600">
+                        <td className="px-2.5 sm:px-3.5 py-2.5 font-mono text-slate-600 hidden lg:table-cell whitespace-nowrap">
                           {doc.sourceDocument ? (
                             <Link
                               href={sourceHref}
@@ -212,37 +212,46 @@ export default function DocumentHistoryPage() {
                             '-'
                           )}
                         </td>
-                        <td className="px-4 py-3 font-medium text-slate-800">{doc.customer}</td>
-                        <td className="px-4 py-3 text-right space-x-2 whitespace-nowrap">
-                          <Link
-                            href={detailHref}
-                            className="inline-flex items-center gap-1 px-2.5 py-1 bg-white hover:bg-slate-50 text-slate-700 border border-slate-300 rounded text-xs font-semibold shadow-2xs transition-colors"
-                            title="Open full record details"
-                          >
-                            <Eye className="w-3.5 h-3.5 text-slate-600" />
-                            <span>Details</span>
-                          </Link>
-                          <a
-                            href={getAuthenticatedDocumentUrl(
-                              doc.pdfUrl || `/api/documents/view?type=${doc.type.toLowerCase()}&id=${encodeURIComponent(doc.documentNo)}`
-                            )}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className={`inline-flex items-center gap-1 px-2.5 py-1 rounded text-xs font-semibold shadow-sm transition-colors border ${
-                              isPanels
-                                ? 'bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border-indigo-200'
-                                : 'bg-orange-50 hover:bg-orange-100 text-orange-700 border-orange-200'
-                            }`}
-                            title="Open, print, or save as PDF"
-                          >
-                            <Printer className={`w-3.5 h-3.5 ${isPanels ? 'text-indigo-600' : 'text-orange-600'}`} />
-                            <span>View & Print PDF</span>
-                          </a>
-                          <AdminDeleteButton
-                            label={`${doc.type} Log ${doc.documentNo}`}
-                            endpoint={`/documents/history?type=${encodeURIComponent(doc.type)}&documentNo=${encodeURIComponent(doc.documentNo)}&company=${doc.company || (isPanels ? 'AMBICA_PANELS' : 'AMBICA_ENGINEERS')}`}
-                            onDeleted={fetchHistory}
-                          />
+                        <td className="px-2.5 sm:px-3.5 py-2.5 font-medium text-slate-800 min-w-[140px] max-w-[240px] break-words">
+                          {doc.customer}
+                          {doc.sourceDocument && (
+                            <div className="text-[10px] font-mono text-slate-500 font-normal lg:hidden mt-0.5">
+                              Ref: {doc.sourceDocument}
+                            </div>
+                          )}
+                        </td>
+                        <td className="px-2.5 sm:px-3.5 py-2.5 text-right whitespace-nowrap">
+                          <div className="inline-flex items-center justify-end gap-1.5">
+                            <Link
+                              href={detailHref}
+                              className="inline-flex items-center gap-1 px-2 py-1 bg-white hover:bg-slate-50 text-slate-700 border border-slate-300 rounded text-xs font-semibold shadow-2xs transition-colors"
+                              title="Open full record details"
+                            >
+                              <Eye className="w-3.5 h-3.5 text-slate-600" />
+                              <span className="hidden xl:inline">Details</span>
+                            </Link>
+                            <a
+                              href={getAuthenticatedDocumentUrl(
+                                doc.pdfUrl || `/api/documents/view?type=${doc.type.toLowerCase()}&id=${encodeURIComponent(doc.documentNo)}`
+                              )}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className={`inline-flex items-center gap-1 px-2 py-1 rounded text-xs font-semibold shadow-2xs transition-colors border ${
+                                isPanels
+                                  ? 'bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border-indigo-200'
+                                  : 'bg-orange-50 hover:bg-orange-100 text-orange-700 border-orange-200'
+                              }`}
+                              title="Open, print, or save as PDF"
+                            >
+                              <Printer className={`w-3.5 h-3.5 ${isPanels ? 'text-indigo-600' : 'text-orange-600'}`} />
+                              <span className="hidden sm:inline">PDF</span>
+                            </a>
+                            <AdminDeleteButton
+                              label={`${doc.type} Log ${doc.documentNo}`}
+                              endpoint={`/documents/history?type=${encodeURIComponent(doc.type)}&documentNo=${encodeURIComponent(doc.documentNo)}&company=${doc.company || (isPanels ? 'AMBICA_PANELS' : 'AMBICA_ENGINEERS')}`}
+                              onDeleted={fetchHistory}
+                            />
+                          </div>
                         </td>
                       </tr>
                     );

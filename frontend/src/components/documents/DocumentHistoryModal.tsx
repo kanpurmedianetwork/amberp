@@ -48,8 +48,8 @@ export function DocumentHistoryModal({
   const currentTotal = Math.round(currentSubTotal * 1.18);
 
   return (
-    <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4 z-50 overflow-y-auto">
-      <div className="bg-white rounded-xl shadow-2xl max-w-3xl w-full border border-slate-200 overflow-hidden my-8">
+    <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm flex justify-center items-start sm:items-center p-2 sm:p-4 z-50 overflow-y-auto">
+      <div className="bg-white rounded-xl shadow-2xl max-w-3xl w-full border border-slate-200 overflow-hidden my-auto max-h-[92dvh] flex flex-col">
         {/* Header */}
         <div className={`px-6 py-4 border-b border-slate-200 flex items-center justify-between ${isPanels ? 'bg-indigo-50/70' : 'bg-orange-50/70'}`}>
           <div className="flex items-center gap-2.5">

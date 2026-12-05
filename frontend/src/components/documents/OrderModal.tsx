@@ -41,11 +41,11 @@ export function OrderModal({ isOpen, onClose, order }: OrderModalProps) {
 
   return (
     <div
-      className="fixed inset-0 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 z-50 overflow-y-auto"
+      className="fixed inset-0 bg-slate-900/60 backdrop-blur-xs flex justify-center items-start sm:items-center p-2 sm:p-4 z-50 overflow-y-auto"
       onClick={onClose}
     >
       <div
-        className="bg-white rounded-xl shadow-2xl max-w-4xl w-full border border-slate-200 overflow-hidden flex flex-col max-h-[92vh]"
+        className="bg-white rounded-xl shadow-2xl max-w-4xl w-full border border-slate-200 overflow-hidden my-auto flex flex-col max-h-[92dvh]"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Modal Header */}
@@ -86,7 +86,7 @@ export function OrderModal({ isOpen, onClose, order }: OrderModalProps) {
         </div>
 
         {/* Modal Body */}
-        <div className="p-5 overflow-y-auto flex-1 bg-slate-50/60 space-y-5 text-xs">
+        <div className="p-4 sm:p-5 overflow-y-auto flex-1 min-h-0 bg-slate-50/60 space-y-5 text-xs">
           {/* Customer & Order Metadata */}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div className="bg-white p-4 rounded-lg border border-slate-200 shadow-2xs space-y-2.5">

@@ -675,20 +675,20 @@ export default function NewEnquiryPage() {
             </div>
 
             {/* Calculations Summary Box */}
-            <div className="mt-4 p-4 bg-orange-50/60 border border-orange-200 rounded-lg flex flex-col sm:flex-row items-center justify-between gap-4 text-xs">
+            <div className="mt-4 p-4 bg-orange-50/60 border border-orange-200 rounded-lg flex flex-col sm:flex-row sm:items-center justify-between gap-4 text-xs">
               <div className="text-slate-600 text-[11px]">
                 <span className="font-semibold text-orange-900">Standard Terms:</span> 18% GST auto-applied. Final rounded amount will be reflected on generated Quotation & PI documents.
               </div>
-              <div className="flex items-center gap-6 divide-x divide-orange-200 font-mono">
+              <div className="flex flex-wrap items-center gap-4 sm:gap-6 sm:divide-x divide-orange-200 font-mono">
                 <div>
                   <span className="text-[10px] text-slate-500 block uppercase font-sans">Subtotal</span>
                   <span className="font-bold text-slate-800">₹ {subTotal.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
                 </div>
-                <div className="pl-6">
+                <div className="sm:pl-6">
                   <span className="text-[10px] text-slate-500 block uppercase font-sans">GST (18%)</span>
                   <span className="font-semibold text-orange-700">₹ {gstAmount.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
                 </div>
-                <div className="pl-6">
+                <div className="sm:pl-6">
                   <span className="text-[10px] text-slate-500 block uppercase font-sans">Grand Total</span>
                   <span className="font-extrabold text-orange-900 text-sm">₹ {grandTotal.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
                 </div>
@@ -737,8 +737,8 @@ export default function NewEnquiryPage() {
 
       {/* Quotation Generated Success Modal */}
       {generatedQuote && (
-        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4 z-50">
-          <div className="bg-white rounded-xl shadow-2xl max-w-md w-full border border-slate-200 p-6 text-center space-y-5">
+        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm flex justify-center items-start sm:items-center p-2 sm:p-4 z-50 overflow-y-auto">
+          <div className="bg-white rounded-xl shadow-2xl max-w-md w-full border border-slate-200 p-6 text-center space-y-5 my-auto max-h-[92dvh] overflow-y-auto">
             <div className="w-14 h-14 bg-emerald-100 rounded-full flex items-center justify-center mx-auto text-emerald-600">
               <CheckCircle className="w-8 h-8" />
             </div>

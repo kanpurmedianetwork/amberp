@@ -220,11 +220,11 @@ export function DocumentModal({
 
   return (
     <div
-      className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-2 sm:p-4 z-50 overflow-y-auto"
+      className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm flex justify-center items-start sm:items-center p-2 sm:p-4 z-50 overflow-y-auto"
       onClick={onClose}
     >
       <div
-        className="bg-white rounded-xl shadow-2xl max-w-4xl w-full border border-slate-200 overflow-hidden my-2 sm:my-6 flex flex-col max-h-[94vh]"
+        className="bg-white rounded-xl shadow-2xl max-w-4xl w-full border border-slate-200 overflow-hidden my-auto flex flex-col max-h-[92dvh]"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Modal Top Header */}
@@ -336,7 +336,7 @@ export function DocumentModal({
         </div>
 
         {/* Modal Body / Tab Content */}
-        <div className="p-4 sm:p-6 overflow-y-auto flex-1 text-xs">
+        <div className="p-4 sm:p-6 overflow-y-auto flex-1 min-h-0 text-xs">
           {error && (
             <div className="mb-4 p-3 bg-red-50 border border-red-200 text-red-700 rounded-lg flex items-center gap-2 font-medium">
               <AlertCircle className="w-4 h-4 flex-shrink-0" />
@@ -563,12 +563,12 @@ export function DocumentModal({
                   </button>
                 </div>
 
-                <div className="border border-slate-200 rounded-lg overflow-hidden bg-slate-50/50">
+                <div className="border border-slate-200 rounded-lg overflow-x-auto md:overflow-visible bg-slate-50/50">
                   <table className="w-full text-xs text-left">
                     <thead className="bg-slate-100 text-slate-700 font-semibold border-b border-slate-200">
                       <tr>
                         <th className="px-3 py-2 w-8 text-center">#</th>
-                        <th className="px-3 py-2 w-5/12">Description *</th>
+                        <th className="px-3 py-2 min-w-[200px] w-5/12">Description *</th>
                         <th className="px-3 py-2 w-28">HSN Code</th>
                         <th className="px-3 py-2 w-20 text-center">Qty *</th>
                         <th className="px-3 py-2 w-28 text-right">Unit Price (₹)</th>

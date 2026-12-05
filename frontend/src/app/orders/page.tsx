@@ -166,8 +166,8 @@ function OrdersContent() {
         </div>
 
         {/* Controls Bar */}
-        <div className="flex flex-col sm:flex-row items-center justify-between gap-4 bg-white p-4 rounded-lg border border-slate-200 shadow-sm">
-          <div className="relative w-full sm:w-80">
+        <div className="flex flex-wrap items-center justify-between gap-3 bg-white p-3.5 sm:p-4 rounded-lg border border-slate-200 shadow-sm">
+          <div className="relative flex-1 min-w-[200px] sm:max-w-xs">
             <Search className="w-4 h-4 absolute left-3 top-2.5 text-slate-400" />
             <input
               type="text"
@@ -178,7 +178,7 @@ function OrdersContent() {
             />
           </div>
 
-          <div className="flex items-center gap-3 w-full sm:w-auto justify-end">
+          <div className="flex items-center gap-3 w-full sm:w-auto justify-between sm:justify-end flex-shrink-0">
             <span className="text-xs text-slate-500 font-medium">
               Showing <b>{orders.length}</b> orders
             </span>
@@ -210,19 +210,19 @@ function OrdersContent() {
 
         {/* Orders Table */}
         <div className="bg-white rounded-lg border border-slate-200 shadow-sm overflow-hidden">
-          <div className="overflow-x-auto">
+          <div className="overflow-auto max-h-[calc(100dvh-16rem)] min-h-[280px] w-full">
             <table className="w-full text-xs text-left">
-              <thead className="bg-slate-50 text-slate-600 font-semibold border-b border-slate-200">
+              <thead className="sticky top-0 z-10 bg-slate-50/95 backdrop-blur-xs text-slate-600 font-semibold border-b border-slate-200">
                 <tr>
-                  <th className="px-4 py-3">Order ID</th>
-                  <th className="px-4 py-3">Entity</th>
-                  <th className="px-4 py-3">Date</th>
-                  <th className="px-4 py-3">Customer</th>
-                  <th className="px-4 py-3">Source Enquiry</th>
-                  <th className="px-4 py-3">Dispatch Info</th>
-                  <th className="px-4 py-3">Items Summary</th>
-                  <th className="px-4 py-3">Status</th>
-                  <th className="px-4 py-3 text-right">Actions</th>
+                  <th className="px-2.5 sm:px-3.5 py-2.5 whitespace-nowrap">Order ID</th>
+                  <th className="px-2.5 sm:px-3 py-2.5 hidden sm:table-cell whitespace-nowrap">Entity</th>
+                  <th className="px-2.5 sm:px-3.5 py-2.5 hidden md:table-cell whitespace-nowrap">Date</th>
+                  <th className="px-2.5 sm:px-3.5 py-2.5">Customer</th>
+                  <th className="px-2.5 sm:px-3.5 py-2.5 hidden lg:table-cell whitespace-nowrap">Source Enquiry</th>
+                  <th className="px-2.5 sm:px-3.5 py-2.5 hidden xl:table-cell">Dispatch Info</th>
+                  <th className="px-2.5 sm:px-3.5 py-2.5 hidden 2xl:table-cell">Items Summary</th>
+                  <th className="px-2.5 sm:px-3.5 py-2.5 whitespace-nowrap">Status</th>
+                  <th className="px-2.5 sm:px-3.5 py-2.5 text-right whitespace-nowrap">Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
@@ -247,7 +247,7 @@ function OrdersContent() {
                         onClick={() => setSelectedOrder(ord)}
                         className="hover:bg-slate-50 transition-colors cursor-pointer"
                       >
-                        <td className={`px-4 py-3 font-mono font-bold ${isPanels ? 'text-indigo-600' : 'text-emerald-700'}`}>
+                        <td className={`px-2.5 sm:px-3.5 py-2.5 font-mono font-bold whitespace-nowrap ${isPanels ? 'text-indigo-600' : 'text-emerald-700'}`}>
                           <button
                             type="button"
                             onClick={(e) => {
@@ -259,8 +259,9 @@ function OrdersContent() {
                           >
                             {ord.id}
                           </button>
+                          <div className="text-[10px] font-normal text-slate-400 md:hidden mt-0.5">{ord.date}</div>
                         </td>
-                        <td className="px-4 py-3">
+                        <td className="px-2.5 sm:px-3 py-2.5 hidden sm:table-cell">
                           <span
                             className={`inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-extrabold uppercase border ${
                               isPanels
@@ -271,9 +272,16 @@ function OrdersContent() {
                             {isPanels ? 'AP' : 'AE'}
                           </span>
                         </td>
-                        <td className="px-4 py-3 text-slate-600 font-mono">{ord.date}</td>
-                        <td className="px-4 py-3 font-semibold text-slate-900">{ord.customer}</td>
-                        <td className="px-4 py-3 font-mono text-slate-600" onClick={(e) => e.stopPropagation()}>
+                        <td className="px-2.5 sm:px-3.5 py-2.5 text-slate-600 font-mono hidden md:table-cell whitespace-nowrap">{ord.date}</td>
+                        <td className="px-2.5 sm:px-3.5 py-2.5 font-semibold text-slate-900 min-w-[140px] max-w-[230px] break-words">
+                          {ord.customer}
+                          {ord.sourceEnquiryId && (
+                            <div className="text-[10px] font-mono text-slate-500 font-normal lg:hidden mt-0.5">
+                              Ref: {ord.sourceEnquiryId}
+                            </div>
+                          )}
+                        </td>
+                        <td className="px-2.5 sm:px-3.5 py-2.5 font-mono text-slate-600 hidden lg:table-cell whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
                           {ord.sourceEnquiryId ? (
                             <Link
                               href={`/enquiries?id=${encodeURIComponent(ord.sourceEnquiryId)}`}
@@ -286,7 +294,7 @@ function OrdersContent() {
                             '-'
                           )}
                         </td>
-                        <td className="px-4 py-3 text-slate-600">
+                        <td className="px-2.5 sm:px-3.5 py-2.5 text-slate-600 hidden xl:table-cell">
                           {ord.modeOfDispatch ? (
                             <div>
                               <span>{ord.modeOfDispatch}</span>
@@ -296,45 +304,48 @@ function OrdersContent() {
                             '-'
                           )}
                         </td>
-                        <td className="px-4 py-3 text-slate-700 max-w-xs truncate" title={ord.allSummary}>
+                        <td className="px-2.5 sm:px-3.5 py-2.5 text-slate-700 max-w-[200px] truncate hidden 2xl:table-cell" title={ord.allSummary}>
                           {ord.allSummary || `${ord.items?.length || 0} item(s)`}
                         </td>
-                        <td className="px-4 py-3">
+                        <td className="px-2.5 sm:px-3.5 py-2.5 whitespace-nowrap">
                           <span className="font-bold px-2 py-0.5 rounded text-[10px] uppercase bg-emerald-100 text-emerald-800">
                             {ord.status || 'Open'}
                           </span>
                         </td>
                         <td
-                          className="px-4 py-3 text-right space-x-1.5 whitespace-nowrap"
+                          className="px-2.5 sm:px-3.5 py-2.5 text-right whitespace-nowrap"
                           onClick={(e) => e.stopPropagation()}
                         >
-                          <button
-                            type="button"
-                            onClick={() => setSelectedOrder(ord)}
-                            className="inline-flex items-center gap-1 px-2.5 py-1 bg-white hover:bg-slate-50 text-slate-700 border border-slate-300 rounded text-[11px] font-semibold transition-colors shadow-2xs"
-                            title="View full order details"
-                          >
-                            <Eye className="w-3 h-3 text-slate-600" />
-                            <span>Details</span>
-                          </button>
-                          {canGeneratePI && (
-                            <Link
-                              href={`/pi?order=${ord.id}`}
-                              className={`inline-flex items-center gap-1 px-2.5 py-1 rounded text-[11px] font-medium transition-colors border ${
-                                isPanels
-                                  ? 'bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border-indigo-200'
-                                  : 'bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border-emerald-200'
-                              }`}
+                          <div className="inline-flex items-center justify-end gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => setSelectedOrder(ord)}
+                              className="inline-flex items-center gap-1 px-2 py-1 bg-white hover:bg-slate-50 text-slate-700 border border-slate-300 rounded text-[11px] font-semibold transition-colors shadow-2xs"
+                              title="View full order details"
                             >
-                              <Receipt className="w-3 h-3" />
-                              <span>Generate PI</span>
-                            </Link>
-                          )}
-                          <AdminDeleteButton
-                            label={`Order ${ord.id} (${ord.customer})`}
-                            endpoint={`/orders?id=${encodeURIComponent(ord.id)}&company=${ord.company || (isPanels ? 'AMBICA_PANELS' : 'AMBICA_ENGINEERS')}`}
-                            onDeleted={fetchOrders}
-                          />
+                              <Eye className="w-3 h-3 text-slate-600" />
+                              <span className="hidden xl:inline">Details</span>
+                            </button>
+                            {canGeneratePI && (
+                              <Link
+                                href={`/pi?order=${ord.id}`}
+                                className={`inline-flex items-center gap-1 px-2 py-1 rounded text-[11px] font-medium transition-colors border ${
+                                  isPanels
+                                    ? 'bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border-indigo-200'
+                                    : 'bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border-emerald-200'
+                                }`}
+                                title="Generate Proforma Invoice"
+                              >
+                                <Receipt className="w-3 h-3" />
+                                <span className="hidden sm:inline">Generate PI</span>
+                              </Link>
+                            )}
+                            <AdminDeleteButton
+                              label={`Order ${ord.id} (${ord.customer})`}
+                              endpoint={`/orders?id=${encodeURIComponent(ord.id)}&company=${ord.company || (isPanels ? 'AMBICA_PANELS' : 'AMBICA_ENGINEERS')}`}
+                              onDeleted={fetchOrders}
+                            />
+                          </div>
                         </td>
                       </tr>
                     );
@@ -347,8 +358,14 @@ function OrdersContent() {
 
         {/* Convert Modal */}
         {showConvertModal && (
-          <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4 z-50">
-            <div className="bg-white rounded-lg shadow-xl max-w-lg w-full border border-slate-200 overflow-hidden">
+          <div
+            className="fixed inset-0 bg-slate-900/50 backdrop-blur-sm flex justify-center items-start sm:items-center p-2 sm:p-4 z-50 overflow-y-auto"
+            onClick={() => setShowConvertModal(false)}
+          >
+            <div
+              className="bg-white rounded-lg shadow-xl max-w-lg w-full border border-slate-200 overflow-hidden my-auto max-h-[92dvh] flex flex-col"
+              onClick={(e) => e.stopPropagation()}
+            >
               <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between bg-slate-50">
                 <h2 className="text-sm font-bold text-slate-900">Convert Enquiry to Order</h2>
                 <button onClick={() => setShowConvertModal(false)} className="text-slate-400 hover:text-slate-600 text-lg">

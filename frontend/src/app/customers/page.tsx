@@ -211,8 +211,8 @@ export default function CustomersPage() {
         </div>
 
         {/* Controls Bar */}
-        <div className="flex flex-col sm:flex-row items-center justify-between gap-4 bg-white p-4 rounded-lg border border-slate-200 shadow-sm">
-          <div className="relative w-full sm:w-96">
+        <div className="flex flex-wrap items-center justify-between gap-3 bg-white p-3.5 sm:p-4 rounded-lg border border-slate-200 shadow-sm">
+          <div className="relative flex-1 min-w-[200px] sm:max-w-sm">
             <Search className="w-4 h-4 absolute left-3 top-2.5 text-slate-400" />
             <input
               type="text"
@@ -223,7 +223,7 @@ export default function CustomersPage() {
             />
           </div>
 
-          <div className="flex items-center gap-3 w-full sm:w-auto justify-end">
+          <div className="flex items-center gap-3 w-full sm:w-auto justify-between sm:justify-end flex-shrink-0">
             <span className="text-xs text-slate-500 font-medium">
               Showing <b>{customers.length}</b> parties
             </span>
@@ -256,18 +256,18 @@ export default function CustomersPage() {
 
         {/* Customer Table */}
         <div className="bg-white rounded-lg border border-slate-200 shadow-sm overflow-hidden">
-          <div className="overflow-x-auto">
+          <div className="overflow-auto max-h-[calc(100dvh-16rem)] min-h-[280px] w-full">
             <table className="w-full text-xs text-left">
-              <thead className="bg-slate-50 text-slate-600 font-semibold border-b border-slate-200">
+              <thead className="sticky top-0 z-10 bg-slate-50/95 backdrop-blur-xs text-slate-600 font-semibold border-b border-slate-200">
                 <tr>
-                  <th className="px-4 py-3">Customer ID</th>
-                  <th className="px-4 py-3">Entity</th>
-                  <th className="px-4 py-3">Company / Customer Name</th>
-                  <th className="px-4 py-3">GSTIN</th>
-                  <th className="px-4 py-3">Contact Person</th>
-                  <th className="px-4 py-3">Location</th>
-                  <th className="px-4 py-3">Phone</th>
-                  <th className="px-4 py-3 text-right">Actions</th>
+                  <th className="px-2.5 sm:px-3.5 py-2.5 whitespace-nowrap">Customer ID</th>
+                  <th className="px-2.5 sm:px-3 py-2.5 hidden sm:table-cell whitespace-nowrap">Entity</th>
+                  <th className="px-2.5 sm:px-3.5 py-2.5">Company / Customer Name</th>
+                  <th className="px-2.5 sm:px-3.5 py-2.5 whitespace-nowrap">GSTIN</th>
+                  <th className="px-2.5 sm:px-3.5 py-2.5 hidden xl:table-cell">Contact Person</th>
+                  <th className="px-2.5 sm:px-3.5 py-2.5 hidden md:table-cell">Location</th>
+                  <th className="px-2.5 sm:px-3.5 py-2.5 hidden xl:table-cell whitespace-nowrap">Phone</th>
+                  <th className="px-2.5 sm:px-3.5 py-2.5 text-right whitespace-nowrap">Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
@@ -288,7 +288,7 @@ export default function CustomersPage() {
                     const isPanels = c.company === 'AMBICA_PANELS';
                     return (
                       <tr key={c.id} className="hover:bg-slate-50 transition-colors">
-                        <td className="px-4 py-3 font-mono font-bold whitespace-nowrap">
+                        <td className="px-2.5 sm:px-3.5 py-2.5 font-mono font-bold whitespace-nowrap">
                           <button
                             type="button"
                             onClick={() => openEditModal(c)}
@@ -298,7 +298,7 @@ export default function CustomersPage() {
                             {c.id}
                           </button>
                         </td>
-                        <td className="px-4 py-3">
+                        <td className="px-2.5 sm:px-3 py-2.5 hidden sm:table-cell">
                           <span
                             className={`inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-extrabold uppercase border ${
                               isPanels
@@ -309,18 +309,23 @@ export default function CustomersPage() {
                             {isPanels ? 'AP' : 'AE'}
                           </span>
                         </td>
-                        <td className="px-4 py-3">
+                        <td className="px-2.5 sm:px-3.5 py-2.5 min-w-[160px] max-w-[260px]">
                           <button
                             type="button"
                             onClick={() => openEditModal(c)}
-                            className="font-semibold text-slate-900 hover:text-orange-700 text-left hover:underline cursor-pointer"
+                            className="font-semibold text-slate-900 hover:text-orange-700 text-left hover:underline cursor-pointer break-words"
                             title="Click to open and edit GST / contact details"
                           >
                             {c.name}
                           </button>
                           {c.email && <div className="text-[10px] text-slate-400 truncate max-w-xs">{c.email}</div>}
+                          {(c.city || c.state) && (
+                            <div className="text-[10px] text-slate-500 md:hidden mt-0.5">
+                              {c.city ? `${c.city}${c.state ? `, ${c.state}` : ''}` : c.state}
+                            </div>
+                          )}
                         </td>
-                        <td className="px-4 py-3 whitespace-nowrap">
+                        <td className="px-2.5 sm:px-3.5 py-2.5 whitespace-nowrap">
                           {c.gstin ? (
                             <span className="font-mono text-[11px] font-semibold bg-emerald-50 text-emerald-800 border border-emerald-200 px-2 py-0.5 rounded">
                               {c.gstin}
@@ -335,7 +340,7 @@ export default function CustomersPage() {
                             </button>
                           )}
                         </td>
-                        <td className="px-4 py-3 text-slate-700">
+                        <td className="px-2.5 sm:px-3.5 py-2.5 text-slate-700 hidden xl:table-cell">
                           {c.contactPerson ? (
                             <div>
                               <div>{c.contactPerson}</div>
@@ -345,29 +350,31 @@ export default function CustomersPage() {
                             <span className="text-slate-400">-</span>
                           )}
                         </td>
-                        <td className="px-4 py-3 text-slate-600">
+                        <td className="px-2.5 sm:px-3.5 py-2.5 text-slate-600 hidden md:table-cell">
                           {c.city || c.state ? `${c.city ? c.city + ', ' : ''}${c.state || ''}` : '-'}
                         </td>
-                        <td className="px-4 py-3 font-mono text-slate-700 whitespace-nowrap">{c.phone || '-'}</td>
-                        <td className="px-4 py-3 text-right space-x-1.5 whitespace-nowrap">
-                          <button
-                            type="button"
-                            onClick={() => openEditModal(c)}
-                            className="inline-flex items-center gap-1 px-2.5 py-1.5 bg-white hover:bg-slate-50 text-slate-700 border border-slate-300 rounded text-[11px] font-semibold transition-colors shadow-2xs"
-                            title={canManageCustomers ? 'Open & edit company GST / details' : 'View company details'}
-                          >
-                            {canManageCustomers ? (
-                              <Edit className="w-3 h-3 text-blue-600" />
-                            ) : (
-                              <Eye className="w-3 h-3 text-slate-600" />
-                            )}
-                            <span>{canManageCustomers ? 'Edit / GST' : 'View'}</span>
-                          </button>
-                          <AdminDeleteButton
-                            label={`Customer ${c.id} (${c.name})`}
-                            endpoint={`/customers?id=${encodeURIComponent(c.id)}&company=${c.company || 'AMBICA_ENGINEERS'}`}
-                            onDeleted={() => fetchCustomers(search)}
-                          />
+                        <td className="px-2.5 sm:px-3.5 py-2.5 font-mono text-slate-700 hidden xl:table-cell whitespace-nowrap">{c.phone || '-'}</td>
+                        <td className="px-2.5 sm:px-3.5 py-2.5 text-right whitespace-nowrap">
+                          <div className="inline-flex items-center justify-end gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => openEditModal(c)}
+                              className="inline-flex items-center gap-1 px-2 py-1.5 bg-white hover:bg-slate-50 text-slate-700 border border-slate-300 rounded text-[11px] font-semibold transition-colors shadow-2xs"
+                              title={canManageCustomers ? 'Open & edit company GST / details' : 'View company details'}
+                            >
+                              {canManageCustomers ? (
+                                <Edit className="w-3 h-3 text-blue-600" />
+                              ) : (
+                                <Eye className="w-3 h-3 text-slate-600" />
+                              )}
+                              <span className="hidden sm:inline">{canManageCustomers ? 'Edit / GST' : 'View'}</span>
+                            </button>
+                            <AdminDeleteButton
+                              label={`Customer ${c.id} (${c.name})`}
+                              endpoint={`/customers?id=${encodeURIComponent(c.id)}&company=${c.company || 'AMBICA_ENGINEERS'}`}
+                              onDeleted={() => fetchCustomers(search)}
+                            />
+                          </div>
                         </td>
                       </tr>
                     );
@@ -380,8 +387,14 @@ export default function CustomersPage() {
 
         {/* Unified Create / View & Edit Customer + GST Modal */}
         {modalMode && (
-          <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-2 sm:p-4 z-50 overflow-y-auto">
-            <div className="bg-white rounded-xl shadow-xl max-w-lg w-full border border-slate-200 overflow-hidden my-4">
+          <div
+            className="fixed inset-0 bg-slate-900/50 backdrop-blur-sm flex justify-center items-start sm:items-center p-2 sm:p-4 z-50 overflow-y-auto"
+            onClick={closeModal}
+          >
+            <div
+              className="bg-white rounded-xl shadow-xl max-w-lg w-full border border-slate-200 overflow-hidden my-auto max-h-[92dvh] flex flex-col"
+              onClick={(e) => e.stopPropagation()}
+            >
               <div className="px-5 py-4 border-b border-slate-200 flex items-center justify-between bg-slate-50">
                 <div className="flex items-center gap-2 min-w-0">
                   <Building2 className="w-4 h-4 text-orange-600 flex-shrink-0" />
@@ -400,7 +413,7 @@ export default function CustomersPage() {
                 </button>
               </div>
 
-              <form onSubmit={handleSubmitCustomer} className="p-4 sm:p-6 space-y-4 text-xs max-h-[82vh] overflow-y-auto">
+              <form onSubmit={handleSubmitCustomer} className="p-4 sm:p-6 space-y-4 text-xs flex-1 min-h-0 overflow-y-auto">
                 {modalError && (
                   <div className="p-2.5 bg-red-50 border border-red-200 text-red-800 rounded flex items-center gap-2 text-xs">
                     <AlertCircle className="w-4 h-4 flex-shrink-0" />

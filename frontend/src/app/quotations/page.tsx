@@ -177,8 +177,8 @@ function QuotationsContent() {
         </div>
 
         {/* Controls Bar */}
-        <div className="flex flex-col sm:flex-row items-center justify-between gap-4 bg-white p-4 rounded-lg border border-slate-200 shadow-sm">
-          <div className="relative w-full sm:w-80">
+        <div className="flex flex-wrap items-center justify-between gap-3 bg-white p-3.5 sm:p-4 rounded-lg border border-slate-200 shadow-sm">
+          <div className="relative flex-1 min-w-[200px] sm:max-w-xs">
             <Search className="w-4 h-4 absolute left-3 top-2.5 text-slate-400" />
             <input
               type="text"
@@ -189,7 +189,7 @@ function QuotationsContent() {
             />
           </div>
 
-          <div className="flex items-center gap-3 w-full sm:w-auto justify-end">
+          <div className="flex items-center gap-3 w-full sm:w-auto justify-between sm:justify-end flex-shrink-0">
             <span className="text-xs text-slate-500 font-medium">
               Showing <b>{quotations.length}</b> quotations
             </span>
@@ -221,17 +221,17 @@ function QuotationsContent() {
 
         {/* Quotations Table */}
         <div className="bg-white rounded-lg border border-slate-200 shadow-sm overflow-hidden">
-          <div className="overflow-x-auto">
+          <div className="overflow-auto max-h-[calc(100dvh-16rem)] min-h-[280px] w-full">
             <table className="w-full text-xs text-left">
-              <thead className="bg-slate-50 text-slate-600 font-semibold border-b border-slate-200">
+              <thead className="sticky top-0 z-10 bg-slate-50/95 backdrop-blur-xs text-slate-600 font-semibold border-b border-slate-200">
                 <tr>
-                  <th className="px-4 py-3">Quotation No</th>
-                  <th className="px-4 py-3">Entity</th>
-                  <th className="px-4 py-3">Date</th>
-                  <th className="px-4 py-3">Customer</th>
-                  <th className="px-4 py-3">Source Enquiry</th>
-                  <th className="px-4 py-3">Items Summary</th>
-                  <th className="px-4 py-3 text-right">Document Downloads</th>
+                  <th className="px-2.5 sm:px-3.5 py-2.5 whitespace-nowrap">Quotation No</th>
+                  <th className="px-2.5 sm:px-3 py-2.5 hidden sm:table-cell whitespace-nowrap">Entity</th>
+                  <th className="px-2.5 sm:px-3.5 py-2.5 hidden md:table-cell whitespace-nowrap">Date</th>
+                  <th className="px-2.5 sm:px-3.5 py-2.5">Customer</th>
+                  <th className="px-2.5 sm:px-3.5 py-2.5 hidden lg:table-cell whitespace-nowrap">Source Enquiry</th>
+                  <th className="px-2.5 sm:px-3.5 py-2.5 hidden 2xl:table-cell">Items Summary</th>
+                  <th className="px-2.5 sm:px-3.5 py-2.5 text-right whitespace-nowrap">Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
@@ -256,7 +256,7 @@ function QuotationsContent() {
                         onClick={() => handleOpenQuotation(q, 'details')}
                         className="hover:bg-slate-50 transition-colors cursor-pointer"
                       >
-                        <td className={`px-4 py-3 font-mono font-bold ${isPanels ? 'text-indigo-600' : 'text-orange-600'}`}>
+                        <td className={`px-2.5 sm:px-3.5 py-2.5 font-mono font-bold whitespace-nowrap ${isPanels ? 'text-indigo-600' : 'text-orange-600'}`}>
                           <button
                             type="button"
                             onClick={(e) => {
@@ -277,8 +277,9 @@ function QuotationsContent() {
                               </span>
                             )}
                           </button>
+                          <div className="text-[10px] font-normal text-slate-400 md:hidden mt-0.5">{q.date}</div>
                         </td>
-                        <td className="px-4 py-3">
+                        <td className="px-2.5 sm:px-3 py-2.5 hidden sm:table-cell">
                           <span
                             className={`inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-extrabold uppercase border ${
                               isPanels
@@ -289,9 +290,16 @@ function QuotationsContent() {
                             {isPanels ? 'AP' : 'AE'}
                           </span>
                         </td>
-                        <td className="px-4 py-3 text-slate-600 font-mono">{q.date}</td>
-                        <td className="px-4 py-3 font-semibold text-slate-900">{q.customer}</td>
-                        <td className="px-4 py-3 font-mono text-slate-600" onClick={(e) => e.stopPropagation()}>
+                        <td className="px-2.5 sm:px-3.5 py-2.5 text-slate-600 font-mono hidden md:table-cell whitespace-nowrap">{q.date}</td>
+                        <td className="px-2.5 sm:px-3.5 py-2.5 font-semibold text-slate-900 min-w-[140px] max-w-[240px] break-words">
+                          {q.customer}
+                          {q.sourceEnquiryId && (
+                            <div className="text-[10px] font-mono text-slate-500 font-normal lg:hidden mt-0.5">
+                              Ref: {q.sourceEnquiryId}
+                            </div>
+                          )}
+                        </td>
+                        <td className="px-2.5 sm:px-3.5 py-2.5 font-mono text-slate-600 hidden lg:table-cell whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
                           {q.sourceEnquiryId ? (
                             <Link
                               href={`/enquiries?id=${encodeURIComponent(q.sourceEnquiryId)}`}
@@ -304,67 +312,69 @@ function QuotationsContent() {
                             '-'
                           )}
                         </td>
-                        <td className="px-4 py-3 text-slate-700 max-w-xs truncate" title={q.allSummary}>
+                        <td className="px-2.5 sm:px-3.5 py-2.5 text-slate-700 max-w-[200px] truncate hidden 2xl:table-cell" title={q.allSummary}>
                           {q.allSummary || `${q.items?.length || 0} item(s)`}
                         </td>
                         <td
-                          className="px-4 py-3 text-right space-x-1.5 whitespace-nowrap"
+                          className="px-2.5 sm:px-3.5 py-2.5 text-right whitespace-nowrap"
                           onClick={(e) => e.stopPropagation()}
                         >
-                          <button
-                            type="button"
-                            onClick={() => handleOpenQuotation(q, 'details')}
-                            className="inline-flex items-center gap-1 px-2.5 py-1.5 bg-white hover:bg-slate-50 text-slate-700 border border-slate-300 rounded text-xs font-semibold transition-colors shadow-sm"
-                            title="View complete quotation details"
-                          >
-                            <Eye className="w-3.5 h-3.5 text-slate-600" />
-                            <span>Details</span>
-                          </button>
-                          {canEdit && (
+                          <div className="inline-flex items-center justify-end gap-1">
                             <button
                               type="button"
-                              onClick={() => handleOpenQuotation(q, 'edit')}
-                              className="inline-flex items-center gap-1 px-2.5 py-1.5 bg-white hover:bg-slate-50 text-slate-700 border border-slate-300 rounded text-xs font-semibold transition-colors shadow-sm"
-                              title="Update item prices or add new items"
+                              onClick={() => handleOpenQuotation(q, 'details')}
+                              className="inline-flex items-center gap-1 px-2 py-1.5 bg-white hover:bg-slate-50 text-slate-700 border border-slate-300 rounded text-[11px] font-semibold transition-colors shadow-2xs"
+                              title="View complete quotation details"
                             >
-                              <Edit className="w-3.5 h-3.5 text-blue-600" />
-                              <span>Edit</span>
+                              <Eye className="w-3.5 h-3.5 text-slate-600" />
+                              <span className="hidden xl:inline">Details</span>
                             </button>
-                          )}
-                          <button
-                            type="button"
-                            onClick={() => handleOpenQuotation(q, 'history')}
-                            className={`inline-flex items-center gap-1 px-2 py-1.5 rounded text-xs font-medium border transition-colors ${
-                              q.versionHistory && q.versionHistory.length > 0
-                                ? 'bg-amber-50 hover:bg-amber-100 text-amber-800 border-amber-300'
-                                : 'bg-slate-50 hover:bg-slate-100 text-slate-600 border-slate-200'
-                            }`}
-                            title="View version history and changes"
-                          >
-                            <History className="w-3.5 h-3.5 text-amber-600" />
-                            <span>{q.versionHistory && q.versionHistory.length > 0 ? `v${q.version || 1} (${q.versionHistory.length})` : `v${q.version || 1}`}</span>
-                          </button>
-                          <a
-                            href={getAuthenticatedDocumentUrl(
-                              q.pdfUrl || `/api/documents/view?type=quotation&id=${encodeURIComponent(q.id)}`
+                            {canEdit && (
+                              <button
+                                type="button"
+                                onClick={() => handleOpenQuotation(q, 'edit')}
+                                className="inline-flex items-center gap-1 px-2 py-1.5 bg-white hover:bg-slate-50 text-slate-700 border border-slate-300 rounded text-[11px] font-semibold transition-colors shadow-2xs"
+                                title="Update item prices or add new items"
+                              >
+                                <Edit className="w-3.5 h-3.5 text-blue-600" />
+                                <span className="hidden lg:inline">Edit</span>
+                              </button>
                             )}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded text-xs font-semibold shadow-sm transition-colors border ${
-                              isPanels
-                                ? 'bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border-indigo-200'
-                                : 'bg-orange-50 hover:bg-orange-100 text-orange-700 border-orange-200'
-                            }`}
-                            title="Open, print, or save as PDF"
-                          >
-                            <Printer className={`w-3.5 h-3.5 ${isPanels ? 'text-indigo-600' : 'text-orange-600'}`} />
-                            <span>Print / PDF</span>
-                          </a>
-                          <AdminDeleteButton
-                            label={`Quotation ${q.id} (${q.customer})`}
-                            endpoint={`/quotations?id=${encodeURIComponent(q.id)}&company=${q.company || (isPanels ? 'AMBICA_PANELS' : 'AMBICA_ENGINEERS')}`}
-                            onDeleted={fetchQuotations}
-                          />
+                            <button
+                              type="button"
+                              onClick={() => handleOpenQuotation(q, 'history')}
+                              className={`inline-flex items-center gap-1 px-2 py-1.5 rounded text-[11px] font-medium border transition-colors ${
+                                q.versionHistory && q.versionHistory.length > 0
+                                  ? 'bg-amber-50 hover:bg-amber-100 text-amber-800 border-amber-300'
+                                  : 'bg-slate-50 hover:bg-slate-100 text-slate-600 border-slate-200'
+                              }`}
+                              title="View version history and changes"
+                            >
+                              <History className="w-3.5 h-3.5 text-amber-600" />
+                              <span className="hidden xl:inline">{q.versionHistory && q.versionHistory.length > 0 ? `v${q.version || 1} (${q.versionHistory.length})` : `v${q.version || 1}`}</span>
+                            </button>
+                            <a
+                              href={getAuthenticatedDocumentUrl(
+                                q.pdfUrl || `/api/documents/view?type=quotation&id=${encodeURIComponent(q.id)}`
+                              )}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className={`inline-flex items-center gap-1 px-2 py-1.5 rounded text-[11px] font-semibold shadow-2xs transition-colors border ${
+                                isPanels
+                                  ? 'bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border-indigo-200'
+                                  : 'bg-orange-50 hover:bg-orange-100 text-orange-700 border-orange-200'
+                              }`}
+                              title="Open, print, or save as PDF"
+                            >
+                              <Printer className={`w-3.5 h-3.5 ${isPanels ? 'text-indigo-600' : 'text-orange-600'}`} />
+                              <span className="hidden sm:inline">PDF</span>
+                            </a>
+                            <AdminDeleteButton
+                              label={`Quotation ${q.id} (${q.customer})`}
+                              endpoint={`/quotations?id=${encodeURIComponent(q.id)}&company=${q.company || (isPanels ? 'AMBICA_PANELS' : 'AMBICA_ENGINEERS')}`}
+                              onDeleted={fetchQuotations}
+                            />
+                          </div>
                         </td>
                       </tr>
                     );
@@ -377,8 +387,14 @@ function QuotationsContent() {
 
         {/* Generate Modal */}
         {showModal && (
-          <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4 z-50">
-            <div className="bg-white rounded-lg shadow-xl max-w-md w-full border border-slate-200 overflow-hidden">
+          <div
+            className="fixed inset-0 bg-slate-900/50 backdrop-blur-sm flex justify-center items-start sm:items-center p-2 sm:p-4 z-50 overflow-y-auto"
+            onClick={() => setShowModal(false)}
+          >
+            <div
+              className="bg-white rounded-lg shadow-xl max-w-md w-full border border-slate-200 overflow-hidden my-auto max-h-[92dvh] flex flex-col"
+              onClick={(e) => e.stopPropagation()}
+            >
               <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between bg-slate-50">
                 <h2 className="text-sm font-bold text-slate-900">Generate Quotation</h2>
                 <button onClick={() => setShowModal(false)} className="text-slate-400 hover:text-slate-600 text-lg">

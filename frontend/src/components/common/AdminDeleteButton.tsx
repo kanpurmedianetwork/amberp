@@ -55,8 +55,8 @@ export function AdminDeleteButton({
       </button>
 
       {confirmOpen && (
-        <div className="fixed inset-0 bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 z-50 text-left whitespace-normal">
-          <div className="bg-white rounded-xl shadow-2xl max-w-md w-full border border-red-200 overflow-hidden">
+        <div className="fixed inset-0 bg-slate-950/60 backdrop-blur-xs flex justify-center items-start sm:items-center p-3 sm:p-4 z-50 overflow-y-auto text-left whitespace-normal">
+          <div className="bg-white rounded-xl shadow-2xl max-w-md w-full border border-red-200 overflow-hidden my-auto max-h-[92dvh] flex flex-col">
             <div className="px-5 py-3.5 bg-red-50 border-b border-red-100 flex items-center justify-between">
               <div className="flex items-center gap-2 text-red-900 font-bold text-sm">
                 <AlertTriangle className="w-4 h-4 text-red-600 flex-shrink-0" />

@@ -600,9 +600,9 @@ export default function AdminAuditPage() {
                 </span>
               </div>
 
-              <div className="overflow-x-auto">
+              <div className="overflow-auto max-h-[65dvh] w-full">
                 <table className="w-full text-left text-xs">
-                  <thead className="bg-slate-100 text-slate-700 font-bold border-b border-slate-200 uppercase text-[10px] tracking-wider">
+                  <thead className="sticky top-0 z-10 bg-slate-100 text-slate-700 font-bold border-b border-slate-200 uppercase text-[10px] tracking-wider">
                     <tr>
                       <th className="px-4 py-3">Employee</th>
                       <th className="px-4 py-3">Role / Access Level</th>
@@ -774,9 +774,9 @@ export default function AdminAuditPage() {
                 </p>
               </div>
 
-              <div className="overflow-x-auto">
+              <div className="overflow-auto max-h-[65dvh] w-full">
                 <table className="w-full text-left text-xs">
-                  <thead className="bg-slate-100 text-slate-700 font-bold border-b border-slate-200 uppercase text-[10px] tracking-wider">
+                  <thead className="sticky top-0 z-10 bg-slate-100 text-slate-700 font-bold border-b border-slate-200 uppercase text-[10px] tracking-wider">
                     <tr>
                       <th className="px-4 py-3">Requested At</th>
                       <th className="px-4 py-3">Employee</th>
@@ -869,9 +869,9 @@ export default function AdminAuditPage() {
                 </p>
               </div>
 
-              <div className="overflow-x-auto">
+              <div className="overflow-auto max-h-[65dvh] w-full">
                 <table className="w-full text-left text-xs">
-                  <thead className="bg-slate-100 text-slate-700 font-bold border-b border-slate-200 uppercase text-[10px] tracking-wider">
+                  <thead className="sticky top-0 z-10 bg-slate-100 text-slate-700 font-bold border-b border-slate-200 uppercase text-[10px] tracking-wider">
                     <tr>
                       <th className="px-4 py-3">Employee</th>
                       <th className="px-4 py-3">Role</th>
@@ -1041,9 +1041,9 @@ export default function AdminAuditPage() {
               <span className="text-xs text-slate-500 font-semibold">{exportLogs.length} total export event(s)</span>
             </div>
 
-            <div className="overflow-x-auto">
+            <div className="overflow-auto max-h-[65dvh] w-full">
               <table className="w-full text-left text-xs">
-                <thead className="bg-slate-100 text-slate-700 font-bold border-b border-slate-200 uppercase text-[10px] tracking-wider">
+                <thead className="sticky top-0 z-10 bg-slate-100 text-slate-700 font-bold border-b border-slate-200 uppercase text-[10px] tracking-wider">
                   <tr>
                     <th className="px-4 py-3">Timestamp</th>
                     <th className="px-4 py-3">Entity</th>
@@ -1140,9 +1140,9 @@ export default function AdminAuditPage() {
               </div>
             </div>
 
-            <div className="overflow-x-auto">
+            <div className="overflow-auto max-h-[65dvh] w-full">
               <table className="w-full text-left text-xs">
-                <thead className="bg-slate-100 text-slate-700 font-bold border-b border-slate-200 uppercase text-[10px] tracking-wider">
+                <thead className="sticky top-0 z-10 bg-slate-100 text-slate-700 font-bold border-b border-slate-200 uppercase text-[10px] tracking-wider">
                   <tr>
                     <th className="px-4 py-3">Timestamp</th>
                     <th className="px-4 py-3">Employee</th>
@@ -1260,9 +1260,9 @@ export default function AdminAuditPage() {
               </div>
             </div>
 
-            <div className="overflow-x-auto">
+            <div className="overflow-auto max-h-[65dvh] w-full">
               <table className="w-full text-left text-xs">
-                <thead className="bg-slate-100 text-slate-700 font-bold border-b border-slate-200 uppercase text-[10px] tracking-wider">
+                <thead className="sticky top-0 z-10 bg-slate-100 text-slate-700 font-bold border-b border-slate-200 uppercase text-[10px] tracking-wider">
                   <tr>
                     <th className="px-4 py-3">Timestamp</th>
                     <th className="px-4 py-3">Entity</th>

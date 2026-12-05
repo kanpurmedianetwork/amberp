@@ -409,9 +409,9 @@ export default function SettingsPage() {
                 </Link>
               </div>
 
-              <div className="overflow-x-auto">
+              <div className="overflow-auto max-h-[65dvh] w-full">
                 <table className="w-full text-xs text-left">
-                  <thead className="bg-slate-50 text-slate-600 font-semibold border-b border-slate-200">
+                  <thead className="sticky top-0 z-10 bg-slate-50/95 backdrop-blur-xs text-slate-600 font-semibold border-b border-slate-200">
                     <tr>
                       <th className="px-4 py-2.5">Employee Name</th>
                       <th className="px-4 py-2.5">Account Email</th>
