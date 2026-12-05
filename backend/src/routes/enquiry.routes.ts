@@ -9,6 +9,7 @@ import {
   getWriteCompanyEntity,
   assertCompanyAccess,
   canUserAccessCompany,
+  sanitizeRecordForViewer,
 } from '../middleware/auth.middleware';
 import { handleAdminEntityDelete } from './delete.helper';
 
@@ -21,7 +22,7 @@ enquiryRouter.get('/', authMiddleware, async (req: AuthenticatedRequest, res: Re
     const company = getReadCompanyScope(req, res, req.query.company);
     if (!company) return;
     const enquiries = await DatabaseService.getEnquiries(search, status, company);
-    res.json({ enquiries });
+    res.json({ enquiries: enquiries.map((e) => sanitizeRecordForViewer(e, req.user)) });
   } catch (err: any) {
     res.status(500).json({ error: err.message || 'Failed to fetch enquiries.' });
   }
@@ -37,7 +38,7 @@ enquiryRouter.get('/:id', authMiddleware, async (req: AuthenticatedRequest, res:
     if (enquiry.company && !canUserAccessCompany(req.user, enquiry.company)) {
       return res.status(403).json({ error: 'Access Denied: You do not have permission for this company.' });
     }
-    res.json({ enquiry });
+    res.json({ enquiry: sanitizeRecordForViewer(enquiry, req.user) });
   } catch (err: any) {
     res.status(500).json({ error: err.message || 'Failed to fetch enquiry.' });
   }
@@ -86,7 +87,10 @@ enquiryRouter.post('/', authMiddleware, requireRole(['ADMIN', 'SALES']), async (
       company: enquiry.company,
     }).catch(() => {});
 
-    res.status(201).json({ enquiry, message: `Enquiry ${enquiry.id} created successfully.` });
+    res.status(201).json({
+      enquiry: sanitizeRecordForViewer(enquiry, req.user),
+      message: `Enquiry ${enquiry.id} created successfully.`,
+    });
   } catch (err: any) {
     res.status(400).json({ error: err.message || 'Failed to save enquiry.' });
   }
@@ -107,7 +111,10 @@ enquiryRouter.put('/:id', authMiddleware, requireRole(['ADMIN', 'SALES']), async
       userAgent
     );
 
-    res.json({ enquiry, message: `Enquiry ${enquiry.id} updated successfully to v${enquiry.version || 2}.` });
+    res.json({
+      enquiry: sanitizeRecordForViewer(enquiry, req.user),
+      message: `Enquiry ${enquiry.id} updated successfully to v${enquiry.version || 2}.`,
+    });
   } catch (err: any) {
     res.status(400).json({ error: err.message || 'Failed to update enquiry.' });
   }
@@ -123,6 +130,8 @@ enquiryRouter.get('/:id/history', authMiddleware, async (req: AuthenticatedReque
     if (enquiry.company && !canUserAccessCompany(req.user, enquiry.company)) {
       return res.status(403).json({ error: 'Access Denied: You do not have permission for this company.' });
     }
+    const isAdminUser = req.user?.role === 'ADMIN';
+    const sanitized = sanitizeRecordForViewer(enquiry, req.user);
     res.json({
       id: enquiry.id,
       currentVersion: enquiry.version || 1,
@@ -130,18 +139,18 @@ enquiryRouter.get('/:id/history', authMiddleware, async (req: AuthenticatedReque
         name: enquiry.createdByName || enquiry.assignedPerson || 'Sales Executive',
         email: enquiry.createdByEmail || '',
         role: enquiry.createdByRole || 'SALES',
-        ip: enquiry.createdByIp || 'Recorded',
+        ...(isAdminUser ? { ip: enquiry.createdByIp || 'Recorded' } : {}),
         at: enquiry.createdAt || enquiry.date,
       },
       lastModified: {
         name: enquiry.lastModifiedByName,
         email: enquiry.lastModifiedByEmail,
         role: enquiry.lastModifiedByRole,
-        ip: enquiry.lastModifiedByIp,
+        ...(isAdminUser ? { ip: enquiry.lastModifiedByIp } : {}),
         at: enquiry.lastModifiedAt,
         note: enquiry.lastChangeNote,
       },
-      versionHistory: enquiry.versionHistory || [],
+      versionHistory: sanitized.versionHistory || [],
     });
   } catch (err: any) {
     res.status(500).json({ error: err.message || 'Failed to fetch enquiry version history.' });

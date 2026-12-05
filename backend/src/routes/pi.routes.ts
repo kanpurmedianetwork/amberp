@@ -9,6 +9,7 @@ import {
   AuthenticatedRequest,
   getReadCompanyScope,
   assertCompanyAccess,
+  sanitizeRecordForViewer,
 } from '../middleware/auth.middleware';
 import { handleAdminEntityDelete } from './delete.helper';
 
@@ -20,7 +21,7 @@ piRouter.get('/', authMiddleware, async (req: AuthenticatedRequest, res: Respons
     const company = getReadCompanyScope(req, res, req.query.company);
     if (!company) return;
     const pis = await DatabaseService.getPIs(search, company);
-    res.json({ pis });
+    res.json({ pis: pis.map((p) => sanitizeRecordForViewer(p, req.user)) });
   } catch (err: any) {
     res.status(500).json({ error: err.message || 'Failed to fetch Proforma Invoices.' });
   }
@@ -87,7 +88,7 @@ piRouter.put('/:id', authMiddleware, requireRole(['ADMIN', 'OPERATIONS', 'SALES'
 
     res.json({
       message: `Proforma Invoice ${id} updated successfully (v${updated.version || 2}).`,
-      pi: updated,
+      pi: sanitizeRecordForViewer(updated, req.user),
     });
   } catch (err: any) {
     res.status(400).json({ error: err.message || 'Failed to update Proforma Invoice.' });
@@ -103,6 +104,8 @@ piRouter.get('/:id/history', authMiddleware, async (req: AuthenticatedRequest, r
     if (!pi) {
       return res.status(404).json({ error: 'Proforma Invoice not found.' });
     }
+    const isAdminUser = req.user?.role === 'ADMIN';
+    const sanitized = sanitizeRecordForViewer(pi, req.user);
     res.json({
       id: pi.id,
       version: pi.version || 1,
@@ -111,11 +114,11 @@ piRouter.get('/:id/history', authMiddleware, async (req: AuthenticatedRequest, r
         by: pi.lastModifiedByName,
         email: pi.lastModifiedByEmail,
         role: pi.lastModifiedByRole,
-        ip: pi.lastModifiedByIp,
+        ...(isAdminUser ? { ip: pi.lastModifiedByIp } : {}),
         at: pi.lastModifiedAt,
         note: pi.lastChangeNote,
       },
-      versionHistory: pi.versionHistory || [],
+      versionHistory: sanitized.versionHistory || [],
     });
   } catch (err: any) {
     res.status(500).json({ error: err.message || 'Failed to fetch Proforma Invoice history.' });

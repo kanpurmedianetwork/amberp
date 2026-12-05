@@ -9,6 +9,7 @@ import {
   AuthenticatedRequest,
   getReadCompanyScope,
   assertCompanyAccess,
+  sanitizeRecordForViewer,
 } from '../middleware/auth.middleware';
 import { handleAdminEntityDelete } from './delete.helper';
 
@@ -20,7 +21,7 @@ quotationRouter.get('/', authMiddleware, async (req: AuthenticatedRequest, res: 
     const company = getReadCompanyScope(req, res, req.query.company);
     if (!company) return;
     const quotations = await DatabaseService.getQuotations(search, company);
-    res.json({ quotations });
+    res.json({ quotations: quotations.map((q) => sanitizeRecordForViewer(q, req.user)) });
   } catch (err: any) {
     res.status(500).json({ error: err.message || 'Failed to fetch quotations.' });
   }
@@ -87,7 +88,7 @@ quotationRouter.put('/:id', authMiddleware, requireRole(['ADMIN', 'SALES', 'OPER
 
     res.json({
       message: `Quotation ${id} updated successfully (v${updated.version || 2}).`,
-      quotation: updated,
+      quotation: sanitizeRecordForViewer(updated, req.user),
     });
   } catch (err: any) {
     res.status(400).json({ error: err.message || 'Failed to update quotation.' });
@@ -103,6 +104,8 @@ quotationRouter.get('/:id/history', authMiddleware, async (req: AuthenticatedReq
     if (!qtn) {
       return res.status(404).json({ error: 'Quotation not found.' });
     }
+    const isAdminUser = req.user?.role === 'ADMIN';
+    const sanitized = sanitizeRecordForViewer(qtn, req.user);
     res.json({
       id: qtn.id,
       version: qtn.version || 1,
@@ -111,11 +114,11 @@ quotationRouter.get('/:id/history', authMiddleware, async (req: AuthenticatedReq
         by: qtn.lastModifiedByName,
         email: qtn.lastModifiedByEmail,
         role: qtn.lastModifiedByRole,
-        ip: qtn.lastModifiedByIp,
+        ...(isAdminUser ? { ip: qtn.lastModifiedByIp } : {}),
         at: qtn.lastModifiedAt,
         note: qtn.lastChangeNote,
       },
-      versionHistory: qtn.versionHistory || [],
+      versionHistory: sanitized.versionHistory || [],
     });
   } catch (err: any) {
     res.status(500).json({ error: err.message || 'Failed to fetch quotation history.' });

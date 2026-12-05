@@ -55,7 +55,7 @@ export function DocumentModal({
   initialTab = 'details',
   onSaved,
 }: DocumentModalProps) {
-  const { user } = useAuth();
+  const { user, isAdmin } = useAuth();
   const canEdit = user?.role !== 'VIEWER';
   const effectiveInitialTab: DocumentModalTab =
     initialTab === 'edit' && !canEdit ? 'details' : initialTab;
@@ -493,7 +493,7 @@ export function DocumentModal({
                   <div>
                     <span className="font-bold text-amber-900">Last Revision:</span>{' '}
                     <span>{document.lastModifiedByName || 'Executive'}</span>
-                    {document.lastModifiedByIp && <span className="font-mono text-slate-500"> ({document.lastModifiedByIp})</span>}
+                    {isAdmin && document.lastModifiedByIp && <span className="font-mono text-slate-500"> ({document.lastModifiedByIp})</span>}
                     {document.lastModifiedAt && (
                       <span className="text-slate-500"> on {new Date(document.lastModifiedAt).toLocaleString('en-IN')}</span>
                     )}
@@ -574,7 +574,7 @@ export function DocumentModal({
                     Editor: <b className="text-slate-800">{user?.name || 'Executive'}</b> ({user?.email || 'authenticated'}) &bull; Role: <b>{user?.role || 'SALES'}</b>
                   </span>
                 </div>
-                <span className="text-slate-400 italic">User identity, client IP & timestamp recorded automatically</span>
+                <span className="text-slate-400 italic">Changes are saved to document revision history</span>
               </div>
 
               {/* Items Table */}
@@ -774,12 +774,14 @@ export function DocumentModal({
                       Modified By: <b>{document.lastModifiedByName || 'Executive'}</b> ({document.lastModifiedByEmail || '-'})
                     </span>
                   </div>
-                  <div className="flex items-center gap-1.5">
-                    <Globe className="w-3.5 h-3.5 text-slate-400" />
-                    <span>
-                      Client IP: <span className="font-mono font-semibold text-slate-700">{document.lastModifiedByIp || 'Direct Session'}</span>
-                    </span>
-                  </div>
+                  {isAdmin && (
+                    <div className="flex items-center gap-1.5">
+                      <Globe className="w-3.5 h-3.5 text-slate-400" />
+                      <span>
+                        Client IP: <span className="font-mono font-semibold text-slate-700">{document.lastModifiedByIp || 'Direct Session'}</span>
+                      </span>
+                    </div>
+                  )}
                   {document.lastChangeNote && (
                     <div className="col-span-2 text-slate-700 bg-white/80 p-2 rounded border border-emerald-100">
                       Change Note: <i>&ldquo;{document.lastChangeNote}&rdquo;</i>
@@ -880,12 +882,14 @@ export function DocumentModal({
                                 Captured By: <b>{snap.modifiedBy?.name || 'Executive'}</b> ({snap.modifiedBy?.email || '-'})
                               </span>
                             </div>
-                            <div className="flex items-center gap-1.5">
-                              <Globe className="w-3.5 h-3.5 text-slate-400" />
-                              <span>
-                                Client IP: <span className="font-mono font-semibold text-slate-700">{snap.modifiedBy?.ip || 'Direct'}</span>
-                              </span>
-                            </div>
+                            {isAdmin && (
+                              <div className="flex items-center gap-1.5">
+                                <Globe className="w-3.5 h-3.5 text-slate-400" />
+                                <span>
+                                  Client IP: <span className="font-mono font-semibold text-slate-700">{snap.modifiedBy?.ip || 'Direct'}</span>
+                                </span>
+                              </div>
+                            )}
                             {snap.changeNote && (
                               <div className="col-span-2 text-slate-600 bg-white p-2 rounded border border-slate-200">
                                 Note: <i>&ldquo;{snap.changeNote}&rdquo;</i>

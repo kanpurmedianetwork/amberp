@@ -3,6 +3,7 @@
 import React from 'react';
 import { History, X, Clock, User, Globe, Shield, ArrowRight, CheckCircle2 } from 'lucide-react';
 import { DocumentItem, DocumentVersionSnapshot, CompanyEntity } from '../../types';
+import { useAuth } from '../../lib/auth-context';
 
 interface DocumentHistoryModalProps {
   isOpen: boolean;
@@ -36,6 +37,7 @@ export function DocumentHistoryModal({
   lastModified,
   versionHistory = [],
 }: DocumentHistoryModalProps) {
+  const { isAdmin } = useAuth();
   if (!isOpen) return null;
 
   const isPanels = company === 'AMBICA_PANELS' || documentId.includes('APIPL');
@@ -105,12 +107,14 @@ export function DocumentHistoryModal({
                   Modified By: <b>{lastModified?.by || 'Executive'}</b> ({lastModified?.email || '-'})
                 </span>
               </div>
-              <div className="flex items-center gap-1.5">
-                <Globe className="w-3.5 h-3.5 text-slate-400" />
-                <span>
-                  Client IP: <span className="font-mono font-semibold text-slate-700">{lastModified?.ip || 'Direct Session'}</span>
-                </span>
-              </div>
+              {isAdmin && (
+                <div className="flex items-center gap-1.5">
+                  <Globe className="w-3.5 h-3.5 text-slate-400" />
+                  <span>
+                    Client IP: <span className="font-mono font-semibold text-slate-700">{lastModified?.ip || 'Direct Session'}</span>
+                  </span>
+                </div>
+              )}
               {lastModified?.note && (
                 <div className="col-span-2 text-slate-700 bg-white/80 p-2 rounded border border-emerald-100">
                   Change Note: <i>&ldquo;{lastModified.note}&rdquo;</i>
@@ -202,12 +206,14 @@ export function DocumentHistoryModal({
                             Captured By: <b>{snap.modifiedBy?.name || 'Executive'}</b> ({snap.modifiedBy?.email || '-'})
                           </span>
                         </div>
-                        <div className="flex items-center gap-1.5">
-                          <Globe className="w-3.5 h-3.5 text-slate-400" />
-                          <span>
-                            Client IP: <span className="font-mono font-semibold text-slate-700">{snap.modifiedBy?.ip || 'Direct'}</span>
-                          </span>
-                        </div>
+                        {isAdmin && (
+                          <div className="flex items-center gap-1.5">
+                            <Globe className="w-3.5 h-3.5 text-slate-400" />
+                            <span>
+                              Client IP: <span className="font-mono font-semibold text-slate-700">{snap.modifiedBy?.ip || 'Direct'}</span>
+                            </span>
+                          </div>
+                        )}
                         {snap.changeNote && (
                           <div className="col-span-2 text-slate-600 bg-white p-2 rounded border border-slate-200">
                             Snapshot Note: <i>&ldquo;{snap.changeNote}&rdquo;</i>

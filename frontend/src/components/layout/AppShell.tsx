@@ -5,7 +5,7 @@ import { useAuth } from '../../lib/auth-context';
 import { MobileMenuProvider } from '../../lib/mobile-menu-context';
 import { Sidebar } from './Sidebar';
 import { LoginPage } from '../auth/LoginPage';
-import { Loader2, ShieldAlert, Clock, XCircle, RefreshCw, LogOut, Globe } from 'lucide-react';
+import { Loader2, ShieldAlert, Clock, XCircle, RefreshCw, LogOut } from 'lucide-react';
 
 export function AppShell({ children }: { children: React.ReactNode }) {
   const { user, isLoading, pendingApproval, checkingApproval, recheckIpApproval, logout } = useAuth();
@@ -50,12 +50,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             </div>
             <div>
               <h1 className="text-base font-semibold text-slate-900 tracking-tight">
-                {isRejected ? 'Network access declined' : 'New IP approval required'}
+                {isRejected ? 'Session access declined' : 'Workspace approval required'}
               </h1>
               <p className="text-xs text-slate-500 mt-0.5">
                 {isRejected
-                  ? 'Administrator declined access from this IP address.'
-                  : 'Signing in from an unrecognized network requires Administrator approval.'}
+                  ? 'Your administrator declined access for this session.'
+                  : 'Signing in from a new device or session requires administrator confirmation.'}
               </p>
             </div>
           </div>
@@ -75,22 +75,6 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               <span className="text-slate-500">Account</span>
               <span className="font-mono text-slate-900 truncate">{pendingApproval.email}</span>
             </div>
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-slate-500 flex items-center gap-1">
-                <Globe className="w-3.5 h-3.5 text-slate-400" /> Requested IP
-              </span>
-              <span className="font-mono font-semibold text-slate-900 bg-white px-2 py-0.5 rounded border border-slate-200">
-                {pendingApproval.requestedIp}
-              </span>
-            </div>
-            {pendingApproval.knownIps.length > 0 && (
-              <div className="flex items-start justify-between gap-2 pt-1.5 border-t border-slate-200">
-                <span className="text-slate-500 flex-shrink-0">Trusted IP(s)</span>
-                <span className="font-mono text-slate-700 text-right break-all">
-                  {pendingApproval.knownIps.join(', ')}
-                </span>
-              </div>
-            )}
             <div className="flex items-center justify-between gap-2 pt-1.5 border-t border-slate-200">
               <span className="text-slate-500">Status</span>
               <span
@@ -108,8 +92,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
           {!isRejected && (
             <p className="text-[11px] text-slate-500 leading-relaxed">
-              Ask <b className="text-slate-700">Mohit (Admin)</b> to approve your request in{' '}
-              <span className="font-medium text-slate-700">Admin Hub &rarr; Login IP Approvals</span>. Checking automatically every 5 seconds.
+              Ask <b className="text-slate-700">Mohit (Admin)</b> to approve your sign-in request. Checking automatically every 5 seconds.
             </p>
           )}
 

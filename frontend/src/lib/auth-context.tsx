@@ -99,7 +99,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             requestedIp: err.data.requestedIp || 'Unknown',
             knownIps: Array.isArray(err.data.knownIps) ? err.data.knownIps : [],
             status: err.data.status === 'REJECTED' ? 'REJECTED' : 'PENDING',
-            message: err.message || 'Login from a new IP address requires Admin approval.',
+            message: err.message || 'Workspace verification required. Waiting for administrator approval.',
           });
           return false;
         }

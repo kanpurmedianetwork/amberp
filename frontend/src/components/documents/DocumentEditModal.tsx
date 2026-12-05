@@ -212,7 +212,7 @@ export function DocumentEditModal({
                 Editor Identity: <b className="text-slate-800">{user?.name || 'Authorized User'}</b> ({user?.email || 'authenticated'}) &bull; Role: <b>{user?.role || 'EXECUTIVE'}</b>
               </span>
             </div>
-            <span className="text-slate-400 italic">IP & timestamp will be recorded in audit log</span>
+            <span className="text-slate-400 italic">Revisions are saved to document version history</span>
           </div>
 
           {/* Items Table */}

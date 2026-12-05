@@ -417,7 +417,7 @@ function OrdersContent() {
                 <div className="p-3 bg-slate-50 border border-slate-200 rounded text-slate-600 space-y-1">
                   <div>* Automatically inherits entity from the source enquiry.</div>
                   <div>* Allocates entity-specific order sequence (AE/26-27/O or AP/26-27/O).</div>
-                  <div>* Preserves complete audit trail with client IP address logging.</div>
+                  <div>* Links order details cleanly to the source enquiry history.</div>
                 </div>
 
                 <div className="flex items-center justify-end gap-2 pt-4 border-t border-slate-200">

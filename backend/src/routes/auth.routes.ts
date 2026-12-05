@@ -26,12 +26,10 @@ authRouter.post('/verify', authRateLimiter, async (req: Request, res: Response) 
         status: ipCheck.approval.status,
         email: result.user.email,
         name: result.user.name,
-        requestedIp: ipCheck.approval.requestedIp,
-        knownIps: ipCheck.approval.knownIps,
         error:
           ipCheck.approval.status === 'REJECTED'
-            ? `Login from IP ${ipCheck.approval.requestedIp} was rejected by Admin (Mohit).`
-            : `New IP detected (${ipCheck.approval.requestedIp}). Waiting for Mohit (Admin) approval.`,
+            ? 'Access from this session was declined by the administrator.'
+            : 'Workspace verification required. Waiting for administrator approval.',
       });
     }
 

@@ -27,8 +27,7 @@ export async function authMiddleware(req: AuthenticatedRequest, res: Response, n
     if (!ipTrusted) {
       return res.status(403).json({
         approvalRequired: true,
-        requestedIp: IpApprovalService.normalizeIp(clientIp),
-        error: 'Session IP address is not approved. Please sign in and wait for Admin IP approval.',
+        error: 'Session verification required. Please sign in and wait for administrator approval.',
       });
     }
     req.user = user;
@@ -122,6 +121,29 @@ export function getWriteCompanyEntity(
 /**
  * Verifies that the user may access a specific entity or document identifier.
  */
+/**
+ * Strips IP metadata from entity records and revision histories when returning data
+ * to non-ADMIN users, while keeping full IP tracking intact in backend storage and Admin logs.
+ */
+export function sanitizeRecordForViewer<T extends Record<string, any>>(record: T, user?: UserProfile): T {
+  if (!record || user?.role === 'ADMIN') return record;
+  const copy: any = { ...record };
+  delete copy.createdByIp;
+  delete copy.lastModifiedByIp;
+  if (Array.isArray(copy.versionHistory)) {
+    copy.versionHistory = copy.versionHistory.map((snap: any) => {
+      if (!snap || typeof snap !== 'object') return snap;
+      const nextSnap = { ...snap };
+      if (nextSnap.modifiedBy && typeof nextSnap.modifiedBy === 'object') {
+        const { ip: _omittedIp, ...restModifiedBy } = nextSnap.modifiedBy;
+        nextSnap.modifiedBy = restModifiedBy;
+      }
+      return nextSnap;
+    });
+  }
+  return copy as T;
+}
+
 export function assertCompanyAccess(
   req: AuthenticatedRequest,
   res: Response,
