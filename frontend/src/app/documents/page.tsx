@@ -1,11 +1,13 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
-import { History, Search, Filter, Printer } from 'lucide-react';
+import Link from 'next/link';
+import { History, Search, Filter, Printer, Eye } from 'lucide-react';
 import { Header } from '../../components/layout/Header';
 import { CompanyTabs } from '../../components/common/CompanyTabs';
 import { AdminDeleteButton } from '../../components/common/AdminDeleteButton';
 import { apiRequest, getAuthenticatedDocumentUrl } from '../../lib/api';
+import { getDocumentDetailHref, getSourceDocumentHref } from '../../lib/document-links';
 import { DocLogEntry, CompanyEntity } from '../../types';
 import { useCompany } from '../../lib/company-context';
 
@@ -157,6 +159,8 @@ export default function DocumentHistoryPage() {
                 ) : (
                   documents.map((doc, idx) => {
                     const isPanels = doc.company === 'AMBICA_PANELS' || doc.documentNo.includes('AP');
+                    const detailHref = getDocumentDetailHref(doc.type, doc.documentNo);
+                    const sourceHref = getSourceDocumentHref(doc.type, doc.sourceDocument);
                     return (
                       <tr key={idx} className="hover:bg-slate-50 transition-colors">
                         <td className="px-4 py-3 text-slate-500 font-mono text-[11px] whitespace-nowrap">
@@ -187,19 +191,37 @@ export default function DocumentHistoryPage() {
                           </span>
                         </td>
                         <td className={`px-4 py-3 font-mono font-bold ${isPanels ? 'text-indigo-600' : 'text-slate-900'}`}>
-                          {doc.documentNo}
+                          <Link
+                            href={detailHref}
+                            className="hover:underline underline decoration-dotted underline-offset-2"
+                            title="Open full document details"
+                          >
+                            {doc.documentNo}
+                          </Link>
                         </td>
                         <td className="px-4 py-3 font-mono text-slate-600">
                           {doc.sourceDocument ? (
-                            <span className="bg-slate-100 px-1.5 py-0.5 rounded border border-slate-200">
+                            <Link
+                              href={sourceHref}
+                              className="bg-slate-100 hover:bg-orange-50 hover:text-orange-700 px-1.5 py-0.5 rounded border border-slate-200 transition-colors"
+                              title="Open source entry details"
+                            >
                               {doc.sourceDocument}
-                            </span>
+                            </Link>
                           ) : (
                             '-'
                           )}
                         </td>
                         <td className="px-4 py-3 font-medium text-slate-800">{doc.customer}</td>
                         <td className="px-4 py-3 text-right space-x-2 whitespace-nowrap">
+                          <Link
+                            href={detailHref}
+                            className="inline-flex items-center gap-1 px-2.5 py-1 bg-white hover:bg-slate-50 text-slate-700 border border-slate-300 rounded text-xs font-semibold shadow-2xs transition-colors"
+                            title="Open full record details"
+                          >
+                            <Eye className="w-3.5 h-3.5 text-slate-600" />
+                            <span>Details</span>
+                          </Link>
                           <a
                             href={getAuthenticatedDocumentUrl(
                               doc.pdfUrl || `/api/documents/view?type=${doc.type.toLowerCase()}&id=${encodeURIComponent(doc.documentNo)}`

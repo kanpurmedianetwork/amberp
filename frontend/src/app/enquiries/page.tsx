@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { FileQuestion, Search, Plus, FileText, ShoppingCart, CheckCircle2, Clock, Building2, Edit, History, AlertCircle } from 'lucide-react';
+import { FileQuestion, Search, Plus, FileText, ShoppingCart, CheckCircle2, Clock, Building2, Edit, History, AlertCircle, Eye } from 'lucide-react';
 import { Header } from '../../components/layout/Header';
 import { CompanyTabs } from '../../components/common/CompanyTabs';
 import { AdminDeleteButton } from '../../components/common/AdminDeleteButton';
@@ -24,10 +24,11 @@ export default function EnquiriesPage() {
 
   // Modal and Revision State
   const [selectedEnquiry, setSelectedEnquiry] = useState<Enquiry | null>(null);
-  const [modalTab, setModalTab] = useState<EnquiryModalTab>('edit');
+  const [modalTab, setModalTab] = useState<EnquiryModalTab>('overview');
   const [successMsg, setSuccessMsg] = useState('');
+  const [handledDeepLinkId, setHandledDeepLinkId] = useState<string | null>(null);
 
-  const handleOpenEnquiry = (enq: Enquiry, tab: EnquiryModalTab = 'edit') => {
+  const handleOpenEnquiry = (enq: Enquiry, tab: EnquiryModalTab = 'overview') => {
     setSelectedEnquiry(enq);
     setModalTab(tab);
   };
@@ -79,6 +80,26 @@ export default function EnquiriesPage() {
         .catch(() => {});
     }
   }, [canSwitchCompany]);
+
+  // Open detail modal automatically when navigated via ?id=...
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const idParam = new URLSearchParams(window.location.search).get('id');
+    if (!idParam || handledDeepLinkId === idParam) return;
+    const pool = allEnquiries.length > 0 ? allEnquiries : enquiries;
+    const matched = pool.find((e) => e.id === idParam);
+    if (matched) {
+      setHandledDeepLinkId(idParam);
+      handleOpenEnquiry(matched, 'overview');
+    } else if (!loading) {
+      setHandledDeepLinkId(idParam);
+      apiRequest<{ enquiry: Enquiry }>(`/enquiries/${encodeURIComponent(idParam)}`)
+        .then((res) => {
+          if (res.enquiry) handleOpenEnquiry(res.enquiry, 'overview');
+        })
+        .catch(() => {});
+    }
+  }, [enquiries, allEnquiries, loading, handledDeepLinkId]);
 
   const countEngineers = allEnquiries.filter(
     (e) => e.company === 'AMBICA_ENGINEERS' || (!e.company && !e.id.includes('AP'))
@@ -204,13 +225,20 @@ export default function EnquiriesPage() {
                   enquiries.map((enq, idx) => {
                     const isPanels = enq.company === 'AMBICA_PANELS' || enq.id.includes('AP');
                     return (
-                      <tr key={`${enq.id}-${idx}`} className="hover:bg-slate-50 transition-colors">
+                      <tr
+                        key={`${enq.id}-${idx}`}
+                        onClick={() => handleOpenEnquiry(enq, 'overview')}
+                        className="hover:bg-slate-50 transition-colors cursor-pointer"
+                      >
                         <td className={`px-4 py-3 font-mono font-bold ${isPanels ? 'text-indigo-600' : 'text-orange-600'}`}>
                           <button
                             type="button"
-                            onClick={() => handleOpenEnquiry(enq, 'edit')}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              handleOpenEnquiry(enq, 'overview');
+                            }}
                             className="flex items-center gap-1.5 text-left group hover:underline focus:outline-none cursor-pointer"
-                            title="Click enquiry to edit items/details, view audit trail and version history"
+                            title="Open full enquiry details, items, and audit history"
                           >
                             <span className="group-hover:opacity-80 underline decoration-dotted underline-offset-2">{enq.id}</span>
                             {enq.version && enq.version > 1 ? (
@@ -273,16 +301,30 @@ export default function EnquiriesPage() {
                             {enq.status}
                           </span>
                         </td>
-                        <td className="px-4 py-3 text-right space-x-1.5 whitespace-nowrap">
+                        <td
+                          className="px-4 py-3 text-right space-x-1.5 whitespace-nowrap"
+                          onClick={(e) => e.stopPropagation()}
+                        >
                           <button
                             type="button"
-                            onClick={() => handleOpenEnquiry(enq, 'edit')}
+                            onClick={() => handleOpenEnquiry(enq, 'overview')}
                             className="inline-flex items-center gap-1 px-2.5 py-1 bg-white hover:bg-slate-50 text-slate-700 border border-slate-300 rounded text-[11px] font-semibold transition-colors shadow-2xs"
-                            title="Edit enquiry items and details"
+                            title="View full enquiry details"
                           >
-                            <Edit className="w-3 h-3 text-blue-600" />
-                            <span>Edit</span>
+                            <Eye className="w-3 h-3 text-slate-600" />
+                            <span>Details</span>
                           </button>
+                          {canCreateEnquiry && (
+                            <button
+                              type="button"
+                              onClick={() => handleOpenEnquiry(enq, 'edit')}
+                              className="inline-flex items-center gap-1 px-2.5 py-1 bg-white hover:bg-slate-50 text-slate-700 border border-slate-300 rounded text-[11px] font-semibold transition-colors shadow-2xs"
+                              title="Edit enquiry items and details"
+                            >
+                              <Edit className="w-3 h-3 text-blue-600" />
+                              <span>Edit</span>
+                            </button>
+                          )}
                           <button
                             type="button"
                             onClick={() => handleOpenEnquiry(enq, 'history')}

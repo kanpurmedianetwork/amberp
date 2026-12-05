@@ -3,10 +3,11 @@
 import React, { useEffect, useState, Suspense } from 'react';
 import { useSearchParams } from 'next/navigation';
 import Link from 'next/link';
-import { ShoppingCart, Search, Plus, Receipt, AlertCircle, CheckCircle, Truck } from 'lucide-react';
+import { ShoppingCart, Search, Plus, Receipt, AlertCircle, CheckCircle, Truck, Eye } from 'lucide-react';
 import { Header } from '../../components/layout/Header';
 import { CompanyTabs } from '../../components/common/CompanyTabs';
 import { AdminDeleteButton } from '../../components/common/AdminDeleteButton';
+import { OrderModal } from '../../components/documents/OrderModal';
 import { apiRequest } from '../../lib/api';
 import { Order, Enquiry, CompanyEntity } from '../../types';
 import { useAuth } from '../../lib/auth-context';
@@ -15,6 +16,7 @@ import { useCompany } from '../../lib/company-context';
 function OrdersContent() {
   const searchParams = useSearchParams();
   const convertEnquiryId = searchParams.get('convert');
+  const orderIdParam = searchParams.get('id');
   const { canConvertOrder, canGeneratePI } = useAuth();
   const { activeCompany, canSwitchCompany } = useCompany();
 
@@ -24,6 +26,8 @@ function OrdersContent() {
   const [enquiries, setEnquiries] = useState<Enquiry[]>([]);
   const [search, setSearch] = useState('');
   const [loading, setLoading] = useState(true);
+  const [selectedOrder, setSelectedOrder] = useState<Order | null>(null);
+  const [handledDeepLinkId, setHandledDeepLinkId] = useState<string | null>(null);
 
   // Conversion Modal State
   const [showConvertModal, setShowConvertModal] = useState(false);
@@ -85,6 +89,17 @@ function OrdersContent() {
       setShowConvertModal(true);
     }
   }, [convertEnquiryId]);
+
+  // Open detail modal automatically when navigated via ?id=...
+  useEffect(() => {
+    if (!orderIdParam || handledDeepLinkId === orderIdParam) return;
+    const pool = allOrders.length > 0 ? allOrders : orders;
+    const matched = pool.find((o) => o.id === orderIdParam || o.orderId === orderIdParam);
+    if (matched) {
+      setHandledDeepLinkId(orderIdParam);
+      setSelectedOrder(matched);
+    }
+  }, [orderIdParam, orders, allOrders, handledDeepLinkId]);
 
   const handleConvert = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -227,9 +242,23 @@ function OrdersContent() {
                   orders.map((ord, idx) => {
                     const isPanels = ord.company === 'AMBICA_PANELS' || ord.id.includes('AP/');
                     return (
-                      <tr key={`${ord.id}-${idx}`} className="hover:bg-slate-50 transition-colors">
+                      <tr
+                        key={`${ord.id}-${idx}`}
+                        onClick={() => setSelectedOrder(ord)}
+                        className="hover:bg-slate-50 transition-colors cursor-pointer"
+                      >
                         <td className={`px-4 py-3 font-mono font-bold ${isPanels ? 'text-indigo-600' : 'text-emerald-700'}`}>
-                          {ord.id}
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setSelectedOrder(ord);
+                            }}
+                            className="text-left hover:underline underline decoration-dotted underline-offset-2 focus:outline-none cursor-pointer"
+                            title="View complete order details and items"
+                          >
+                            {ord.id}
+                          </button>
                         </td>
                         <td className="px-4 py-3">
                           <span
@@ -244,11 +273,15 @@ function OrdersContent() {
                         </td>
                         <td className="px-4 py-3 text-slate-600 font-mono">{ord.date}</td>
                         <td className="px-4 py-3 font-semibold text-slate-900">{ord.customer}</td>
-                        <td className="px-4 py-3 font-mono text-slate-600">
+                        <td className="px-4 py-3 font-mono text-slate-600" onClick={(e) => e.stopPropagation()}>
                           {ord.sourceEnquiryId ? (
-                            <span className="bg-slate-100 px-1.5 py-0.5 rounded border border-slate-200">
+                            <Link
+                              href={`/enquiries?id=${encodeURIComponent(ord.sourceEnquiryId)}`}
+                              className="bg-slate-100 hover:bg-orange-50 hover:text-orange-700 px-1.5 py-0.5 rounded border border-slate-200 transition-colors"
+                              title="Open source enquiry details"
+                            >
                               {ord.sourceEnquiryId}
-                            </span>
+                            </Link>
                           ) : (
                             '-'
                           )}
@@ -271,7 +304,19 @@ function OrdersContent() {
                             {ord.status || 'Open'}
                           </span>
                         </td>
-                        <td className="px-4 py-3 text-right space-x-1.5 whitespace-nowrap">
+                        <td
+                          className="px-4 py-3 text-right space-x-1.5 whitespace-nowrap"
+                          onClick={(e) => e.stopPropagation()}
+                        >
+                          <button
+                            type="button"
+                            onClick={() => setSelectedOrder(ord)}
+                            className="inline-flex items-center gap-1 px-2.5 py-1 bg-white hover:bg-slate-50 text-slate-700 border border-slate-300 rounded text-[11px] font-semibold transition-colors shadow-2xs"
+                            title="View full order details"
+                          >
+                            <Eye className="w-3 h-3 text-slate-600" />
+                            <span>Details</span>
+                          </button>
                           {canGeneratePI && (
                             <Link
                               href={`/pi?order=${ord.id}`}
@@ -377,6 +422,15 @@ function OrdersContent() {
               </form>
             </div>
           </div>
+        )}
+
+        {/* Order Detail Inspection Modal */}
+        {selectedOrder && (
+          <OrderModal
+            isOpen={!!selectedOrder}
+            onClose={() => setSelectedOrder(null)}
+            order={selectedOrder}
+          />
         )}
       </main>
     </div>

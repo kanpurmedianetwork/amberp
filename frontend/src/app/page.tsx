@@ -16,9 +16,11 @@ import {
   Printer,
   Plus,
   ShieldCheck,
+  Eye,
 } from 'lucide-react';
 import { Header } from '../components/layout/Header';
 import { apiRequest, getAuthenticatedDocumentUrl } from '../lib/api';
+import { getDocumentDetailHref, getSourceDocumentHref } from '../lib/document-links';
 import { DashboardStats, DocLogEntry, CompanyEntity } from '../types';
 import { useAuth } from '../lib/auth-context';
 import { useCompany } from '../lib/company-context';
@@ -259,7 +261,10 @@ export default function DashboardPage() {
                     </td>
                   </tr>
                 ) : (
-                  recentDocs.map((doc, idx) => (
+                  recentDocs.map((doc, idx) => {
+                    const detailHref = getDocumentDetailHref(doc.type, doc.documentNo);
+                    const sourceHref = getSourceDocumentHref(doc.type, doc.sourceDocument);
+                    return (
                     <tr key={idx} className="hover:bg-slate-50/70 transition-colors">
                       <td className="px-4 py-3 whitespace-nowrap">
                         <span
@@ -275,13 +280,31 @@ export default function DashboardPage() {
                         </span>
                       </td>
                       <td className="px-4 py-3 font-mono font-medium text-slate-900 whitespace-nowrap">
-                        {doc.documentNo}
+                        <Link
+                          href={detailHref}
+                          className="hover:underline underline decoration-dotted underline-offset-2"
+                        >
+                          {doc.documentNo}
+                        </Link>
                       </td>
                       <td className="px-4 py-3 font-mono text-slate-500 whitespace-nowrap">
-                        {doc.sourceDocument || '—'}
+                        {doc.sourceDocument ? (
+                          <Link href={sourceHref} className="hover:text-slate-900 hover:underline">
+                            {doc.sourceDocument}
+                          </Link>
+                        ) : (
+                          '—'
+                        )}
                       </td>
                       <td className="px-4 py-3 font-medium text-slate-800">{doc.customer}</td>
-                      <td className="px-4 py-3 text-right whitespace-nowrap">
+                      <td className="px-4 py-3 text-right whitespace-nowrap space-x-1.5">
+                        <Link
+                          href={detailHref}
+                          className="inline-flex items-center gap-1 px-2.5 py-1 bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 rounded-md text-[11px] font-medium transition-colors"
+                        >
+                          <Eye className="w-3 h-3 text-slate-500" />
+                          <span>Details</span>
+                        </Link>
                         <a
                           href={getAuthenticatedDocumentUrl(
                             doc.pdfUrl ||
@@ -298,7 +321,8 @@ export default function DashboardPage() {
                         </a>
                       </td>
                     </tr>
-                  ))
+                  );
+                  })
                 )}
               </tbody>
             </table>

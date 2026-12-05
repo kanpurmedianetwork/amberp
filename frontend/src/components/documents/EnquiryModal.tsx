@@ -20,11 +20,16 @@ import {
   FileText,
   ShoppingCart,
   Building,
+  Phone,
+  Mail,
+  MapPin,
+  Hash,
 } from 'lucide-react';
 import { Enquiry, DocumentItem, DocumentVersionSnapshot } from '../../types';
 import { apiRequest } from '../../lib/api';
 import { useAuth } from '../../lib/auth-context';
 import { ProductSelect } from '../common/ProductSelect';
+import { DocumentItemsSummaryTable } from './DocumentItemsSummaryTable';
 
 export type EnquiryModalTab = 'edit' | 'history' | 'overview';
 
@@ -40,11 +45,13 @@ export function EnquiryModal({
   isOpen,
   onClose,
   enquiry,
-  initialTab = 'edit',
+  initialTab = 'overview',
   onSaved,
 }: EnquiryModalProps) {
-  const { user, canGenerateQuotation, canConvertOrder } = useAuth();
-  const [activeTab, setActiveTab] = useState<EnquiryModalTab>(initialTab);
+  const { user, canCreateEnquiry, canGenerateQuotation, canConvertOrder } = useAuth();
+  const effectiveInitialTab: EnquiryModalTab =
+    initialTab === 'edit' && !canCreateEnquiry ? 'overview' : initialTab;
+  const [activeTab, setActiveTab] = useState<EnquiryModalTab>(effectiveInitialTab);
 
   // Edit Tab Form State
   const [customer, setCustomer] = useState('');
@@ -64,7 +71,7 @@ export function EnquiryModal({
 
   useEffect(() => {
     if (isOpen && enquiry) {
-      setActiveTab(initialTab);
+      setActiveTab(initialTab === 'edit' && !canCreateEnquiry ? 'overview' : initialTab);
       setCustomer(enquiry.customer || '');
       setContactPerson(enquiry.contactPerson || '');
       setPhone(enquiry.phone || '');
@@ -222,8 +229,14 @@ export function EnquiryModal({
   };
 
   return (
-    <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 z-50 overflow-y-auto animate-in fade-in duration-150">
-      <div className="bg-white rounded-xl shadow-2xl max-w-5xl w-full border border-slate-200 overflow-hidden flex flex-col max-h-[92vh]">
+    <div
+      className="fixed inset-0 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 z-50 overflow-y-auto animate-in fade-in duration-150"
+      onClick={onClose}
+    >
+      <div
+        className="bg-white rounded-xl shadow-2xl max-w-5xl w-full border border-slate-200 overflow-hidden flex flex-col max-h-[92vh]"
+        onClick={(e) => e.stopPropagation()}
+      >
         {/* MODAL HEADER */}
         <div className="px-5 py-3.5 border-b border-slate-200 bg-slate-50/90 flex items-center justify-between">
           <div className="flex items-center gap-3">
@@ -284,40 +297,7 @@ export function EnquiryModal({
         </div>
 
         {/* TABS NAVIGATION */}
-        <div className="flex items-center border-b border-slate-200 bg-white px-5 gap-2">
-          <button
-            type="button"
-            onClick={() => setActiveTab('edit')}
-            className={`flex items-center gap-2 py-3 px-3 text-xs font-bold border-b-2 transition-colors ${
-              activeTab === 'edit'
-                ? isPanels
-                  ? 'border-indigo-600 text-indigo-700 bg-indigo-50/40'
-                  : 'border-orange-600 text-orange-700 bg-orange-50/40'
-                : 'border-transparent text-slate-600 hover:text-slate-900 hover:bg-slate-50'
-            }`}
-          >
-            <Edit3 className="w-4 h-4" />
-            <span>Edit Enquiry & Items</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setActiveTab('history')}
-            className={`flex items-center gap-2 py-3 px-3 text-xs font-bold border-b-2 transition-colors ${
-              activeTab === 'history'
-                ? 'border-amber-600 text-amber-800 bg-amber-50/40'
-                : 'border-transparent text-slate-600 hover:text-slate-900 hover:bg-slate-50'
-            }`}
-          >
-            <History className="w-4 h-4 text-amber-600" />
-            <span>
-              Version History & Audit
-              <span className="ml-1.5 px-1.5 py-0.2 rounded-full text-[10px] bg-amber-100 text-amber-800 border border-amber-300">
-                v{currentVersion} &bull; {historyList.length} prior {historyList.length === 1 ? 'copy' : 'copies'}
-              </span>
-            </span>
-          </button>
-
+        <div className="flex items-center border-b border-slate-200 bg-white px-5 gap-2 overflow-x-auto whitespace-nowrap">
           <button
             type="button"
             onClick={() => setActiveTab('overview')}
@@ -330,7 +310,42 @@ export function EnquiryModal({
             }`}
           >
             <Eye className="w-4 h-4" />
-            <span>Overview & Actions</span>
+            <span>Full Details</span>
+          </button>
+
+          {canCreateEnquiry && (
+            <button
+              type="button"
+              onClick={() => setActiveTab('edit')}
+              className={`flex items-center gap-2 py-3 px-3 text-xs font-bold border-b-2 transition-colors ${
+                activeTab === 'edit'
+                  ? isPanels
+                    ? 'border-indigo-600 text-indigo-700 bg-indigo-50/40'
+                    : 'border-orange-600 text-orange-700 bg-orange-50/40'
+                  : 'border-transparent text-slate-600 hover:text-slate-900 hover:bg-slate-50'
+              }`}
+            >
+              <Edit3 className="w-4 h-4" />
+              <span>Edit Enquiry &amp; Items</span>
+            </button>
+          )}
+
+          <button
+            type="button"
+            onClick={() => setActiveTab('history')}
+            className={`flex items-center gap-2 py-3 px-3 text-xs font-bold border-b-2 transition-colors ${
+              activeTab === 'history'
+                ? 'border-amber-600 text-amber-800 bg-amber-50/40'
+                : 'border-transparent text-slate-600 hover:text-slate-900 hover:bg-slate-50'
+            }`}
+          >
+            <History className="w-4 h-4 text-amber-600" />
+            <span>
+              Version History &amp; Audit
+              <span className="ml-1.5 px-1.5 py-0.2 rounded-full text-[10px] bg-amber-100 text-amber-800 border border-amber-300">
+                v{currentVersion} &bull; {historyList.length} prior {historyList.length === 1 ? 'copy' : 'copies'}
+              </span>
+            </span>
           </button>
         </div>
 
@@ -806,15 +821,34 @@ export function EnquiryModal({
             </div>
           )}
 
-          {/* TAB 3: OVERVIEW & ACTIONS */}
+          {/* TAB 3: FULL DETAILS & ACTIONS */}
           {activeTab === 'overview' && (
             <div className="space-y-4">
               <div className="bg-white p-5 rounded-lg border border-slate-200 shadow-xs space-y-4">
-                <div className="flex items-center justify-between pb-3 border-b border-slate-100">
+                <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-100">
                   <div>
                     <h3 className="text-sm font-bold text-slate-900">{enquiry.customer}</h3>
-                    <div className="text-xs text-slate-500">
-                      Location: {enquiry.city ? `${enquiry.city}, ${enquiry.state || ''}` : 'Not Specified'} &bull; Attn: {enquiry.contactPerson || '-'}
+                    <div className="text-xs text-slate-500 mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-1">
+                      <span className="inline-flex items-center gap-1">
+                        <MapPin className="w-3 h-3 text-slate-400" />
+                        {enquiry.city || enquiry.state ? `${enquiry.city || ''}${enquiry.city && enquiry.state ? ', ' : ''}${enquiry.state || ''}` : 'Location Not Specified'}
+                      </span>
+                      <span className="inline-flex items-center gap-1">
+                        <User className="w-3 h-3 text-slate-400" />
+                        Attn: {enquiry.contactPerson || '-'}
+                      </span>
+                      {enquiry.phone && (
+                        <span className="inline-flex items-center gap-1 font-mono">
+                          <Phone className="w-3 h-3 text-slate-400" />
+                          {enquiry.phone}
+                        </span>
+                      )}
+                      {enquiry.email && (
+                        <span className="inline-flex items-center gap-1 font-mono">
+                          <Mail className="w-3 h-3 text-slate-400" />
+                          {enquiry.email}
+                        </span>
+                      )}
                     </div>
                   </div>
                   <span
@@ -832,85 +866,104 @@ export function EnquiryModal({
                   </span>
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3 text-xs">
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
                   <div className="p-3 bg-slate-50 rounded border border-slate-100">
-                    <span className="text-slate-500 text-[10px] uppercase font-bold block mb-1">Enquiry Reference</span>
+                    <span className="text-slate-500 text-[10px] uppercase font-bold block mb-1">Enquiry ID</span>
                     <span className="font-mono font-bold text-slate-800">{enquiry.id}</span>
                   </div>
                   <div className="p-3 bg-slate-50 rounded border border-slate-100">
                     <span className="text-slate-500 text-[10px] uppercase font-bold block mb-1">Document Date</span>
-                    <span className="font-mono font-medium text-slate-800">{enquiry.date}</span>
+                    <span className="font-mono font-medium text-slate-800">{enquiry.date || '-'}</span>
                   </div>
                   <div className="p-3 bg-slate-50 rounded border border-slate-100">
-                    <span className="text-slate-500 text-[10px] uppercase font-bold block mb-1">Active Version</span>
-                    <span className="font-bold text-slate-800">v{currentVersion}</span>
+                    <span className="text-slate-500 text-[10px] uppercase font-bold block mb-1">Assigned Executive</span>
+                    <span className="font-semibold text-slate-800">{enquiry.assignedPerson || enquiry.createdByName || '-'}</span>
+                  </div>
+                  <div className="p-3 bg-slate-50 rounded border border-slate-100">
+                    <span className="text-slate-500 text-[10px] uppercase font-bold block mb-1 flex items-center gap-1">
+                      <Hash className="w-3 h-3" /> Reference / Version
+                    </span>
+                    <span className="font-semibold text-slate-800">
+                      {enquiry.reference ? `${enquiry.reference} · ` : ''}v{currentVersion}
+                    </span>
                   </div>
                 </div>
 
-                <div>
-                  <div className="text-xs font-bold text-slate-700 mb-2">Item Requirements Summary</div>
-                  <div className="bg-slate-50 rounded border border-slate-200 overflow-hidden">
-                    <table className="w-full text-xs text-left">
-                      <thead className="bg-slate-100 text-slate-600 font-semibold border-b border-slate-200">
-                        <tr>
-                          <th className="px-3 py-1.5 w-10 text-center">#</th>
-                          <th className="px-3 py-1.5">Description</th>
-                          <th className="px-3 py-1.5 text-center">HSN</th>
-                          <th className="px-3 py-1.5 text-center">Qty</th>
-                          <th className="px-3 py-1.5 text-right">Unit Rate</th>
-                          <th className="px-3 py-1.5 text-right">Amount</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-slate-100">
-                        {enquiry.items.map((it, idx) => (
-                          <tr key={idx}>
-                            <td className="px-3 py-1.5 text-center font-mono text-slate-400">{idx + 1}</td>
-                            <td className="px-3 py-1.5 text-slate-900 font-medium">{it.description}</td>
-                            <td className="px-3 py-1.5 text-center font-mono text-slate-500">{it.hsn || '-'}</td>
-                            <td className="px-3 py-1.5 text-center font-bold">{it.qty}</td>
-                            <td className="px-3 py-1.5 text-right font-mono text-slate-600">
-                              {it.unitPrice ? `₹ ${it.unitPrice.toLocaleString('en-IN')}` : '-'}
-                            </td>
-                            <td className="px-3 py-1.5 text-right font-mono font-semibold text-slate-800">
-                              {it.amount ? `₹ ${it.amount.toLocaleString('en-IN')}` : '-'}
-                            </td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
+                {(enquiry.lastModifiedAt || enquiry.lastChangeNote) && (
+                  <div className="p-3 bg-amber-50/60 rounded border border-amber-200/70 text-[11px] text-slate-700 flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <span className="font-bold text-amber-900">Last Revision:</span>{' '}
+                      <span>{enquiry.lastModifiedByName || 'Executive'}</span>
+                      {enquiry.lastModifiedByIp && <span className="font-mono text-slate-500"> ({enquiry.lastModifiedByIp})</span>}
+                      {enquiry.lastModifiedAt && (
+                        <span className="text-slate-500"> on {new Date(enquiry.lastModifiedAt).toLocaleString('en-IN')}</span>
+                      )}
+                    </div>
+                    {enquiry.lastChangeNote && (
+                      <span className="italic text-slate-600">&ldquo;{enquiry.lastChangeNote}&rdquo;</span>
+                    )}
                   </div>
-                </div>
+                )}
+
+                {enquiry.allSummary && (
+                  <div className="p-3 bg-slate-50 rounded border border-slate-200 text-xs text-slate-700">
+                    <span className="font-bold text-slate-500 text-[10px] uppercase block mb-1">Summary</span>
+                    <span>{enquiry.allSummary}</span>
+                  </div>
+                )}
+
+                <DocumentItemsSummaryTable items={enquiry.items} title="Enquiry Items & Valuation" />
 
                 {enquiry.remarks && (
                   <div className="p-3 bg-slate-50 rounded border border-slate-200 text-xs text-slate-700">
-                    <span className="font-bold block mb-1">Remarks:</span>
-                    <span>{enquiry.remarks}</span>
+                    <span className="font-bold text-slate-500 text-[10px] uppercase block mb-1">Remarks</span>
+                    <span className="whitespace-pre-wrap">{enquiry.remarks}</span>
                   </div>
                 )}
 
                 {/* Quick Workflow Action Buttons */}
-                <div className="flex flex-wrap items-center gap-3 pt-3 border-t border-slate-200">
-                  {canGenerateQuotation && (
-                    <Link
-                      href={`/quotations?enquiry=${encodeURIComponent(enquiry.id)}`}
-                      className={`inline-flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-bold text-white shadow-sm transition-colors ${
-                        isPanels ? 'bg-indigo-600 hover:bg-indigo-700' : 'bg-orange-600 hover:bg-orange-700'
-                      }`}
-                    >
-                      <FileText className="w-4 h-4" />
-                      <span>Generate Quotation for this Enquiry</span>
-                    </Link>
-                  )}
+                <div className="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-slate-200">
+                  <div className="flex flex-wrap items-center gap-2.5">
+                    {canCreateEnquiry && (
+                      <button
+                        type="button"
+                        onClick={() => setActiveTab('edit')}
+                        className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-white hover:bg-slate-50 text-slate-700 border border-slate-300 rounded-lg text-xs font-semibold shadow-2xs transition-colors"
+                      >
+                        <Edit3 className="w-3.5 h-3.5 text-blue-600" />
+                        <span>Edit Enquiry</span>
+                      </button>
+                    )}
+                    {canGenerateQuotation && (
+                      <Link
+                        href={`/quotations?enquiry=${encodeURIComponent(enquiry.id)}`}
+                        className={`inline-flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-bold text-white shadow-sm transition-colors ${
+                          isPanels ? 'bg-indigo-600 hover:bg-indigo-700' : 'bg-orange-600 hover:bg-orange-700'
+                        }`}
+                      >
+                        <FileText className="w-4 h-4" />
+                        <span>Generate Quotation</span>
+                      </Link>
+                    )}
 
-                  {canConvertOrder && (
-                    <Link
-                      href={`/orders?convert=${encodeURIComponent(enquiry.id)}`}
-                      className="inline-flex items-center gap-2 px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-bold shadow-sm transition-colors"
-                    >
-                      <ShoppingCart className="w-4 h-4" />
-                      <span>Convert to Order</span>
-                    </Link>
-                  )}
+                    {canConvertOrder && (
+                      <Link
+                        href={`/orders?convert=${encodeURIComponent(enquiry.id)}`}
+                        className="inline-flex items-center gap-2 px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-bold shadow-sm transition-colors"
+                      >
+                        <ShoppingCart className="w-4 h-4" />
+                        <span>Convert to Order</span>
+                      </Link>
+                    )}
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={onClose}
+                    className="px-4 py-2 rounded-lg border border-slate-300 bg-white hover:bg-slate-100 text-slate-700 text-xs font-semibold transition-colors"
+                  >
+                    Close
+                  </button>
                 </div>
               </div>
             </div>

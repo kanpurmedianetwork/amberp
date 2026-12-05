@@ -1,8 +1,9 @@
 'use client';
 
 import React, { useEffect, useState, Suspense } from 'react';
+import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
-import { Receipt, Search, Plus, AlertCircle, CheckCircle, Printer, Edit, History } from 'lucide-react';
+import { Receipt, Search, Plus, AlertCircle, CheckCircle, Printer, Edit, History, Eye } from 'lucide-react';
 import { Header } from '../../components/layout/Header';
 import { CompanyTabs } from '../../components/common/CompanyTabs';
 import { AdminDeleteButton } from '../../components/common/AdminDeleteButton';
@@ -15,7 +16,9 @@ import { useCompany } from '../../lib/company-context';
 function PIContent() {
   const searchParams = useSearchParams();
   const orderParam = searchParams.get('order');
-  const { canGeneratePI } = useAuth();
+  const piIdParam = searchParams.get('id');
+  const { user, canGeneratePI } = useAuth();
+  const canEdit = user?.role !== 'VIEWER';
   const { activeCompany, canSwitchCompany } = useCompany();
 
   const [selectedCompany, setSelectedCompany] = useState<CompanyEntity | 'ALL'>(activeCompany);
@@ -34,9 +37,10 @@ function PIContent() {
 
   // Edit & Version History Modal State
   const [selectedPI, setSelectedPI] = useState<ProformaInvoice | null>(null);
-  const [modalTab, setModalTab] = useState<DocumentModalTab>('edit');
+  const [modalTab, setModalTab] = useState<DocumentModalTab>('details');
+  const [handledDeepLinkId, setHandledDeepLinkId] = useState<string | null>(null);
 
-  const handleOpenPI = (pi: ProformaInvoice, tab: DocumentModalTab = 'edit') => {
+  const handleOpenPI = (pi: ProformaInvoice, tab: DocumentModalTab = 'details') => {
     setSelectedPI(pi);
     setModalTab(tab);
   };
@@ -100,6 +104,17 @@ function PIContent() {
       setShowModal(true);
     }
   }, [orderParam]);
+
+  // Open detail modal automatically when navigated via ?id=...
+  useEffect(() => {
+    if (!piIdParam || handledDeepLinkId === piIdParam) return;
+    const pool = allPIs.length > 0 ? allPIs : pis;
+    const matched = pool.find((p) => p.id === piIdParam);
+    if (matched) {
+      setHandledDeepLinkId(piIdParam);
+      handleOpenPI(matched, 'details');
+    }
+  }, [piIdParam, pis, allPIs, handledDeepLinkId]);
 
   const handleGenerate = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -236,13 +251,20 @@ function PIContent() {
                   pis.map((pi, idx) => {
                     const isPanels = pi.company === 'AMBICA_PANELS' || pi.id.includes('APIPL');
                     return (
-                      <tr key={`${pi.id}-${idx}`} className="hover:bg-slate-50 transition-colors">
+                      <tr
+                        key={`${pi.id}-${idx}`}
+                        onClick={() => handleOpenPI(pi, 'details')}
+                        className="hover:bg-slate-50 transition-colors cursor-pointer"
+                      >
                         <td className={`px-4 py-3 font-mono font-bold ${isPanels ? 'text-indigo-600' : 'text-emerald-700'}`}>
                           <button
                             type="button"
-                            onClick={() => handleOpenPI(pi, 'edit')}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              handleOpenPI(pi, 'details');
+                            }}
                             className="flex items-center gap-1.5 text-left group hover:underline focus:outline-none cursor-pointer"
-                            title="Click PI to edit pricing, manage items, and view version history"
+                            title="Open full PI details, items, version history, and PDF preview"
                           >
                             <span className="group-hover:opacity-80 underline decoration-dotted underline-offset-2">{pi.id}</span>
                             {pi.version && pi.version > 1 ? (
@@ -269,11 +291,15 @@ function PIContent() {
                         </td>
                         <td className="px-4 py-3 text-slate-600 font-mono">{pi.date}</td>
                         <td className="px-4 py-3 font-semibold text-slate-900">{pi.customer}</td>
-                        <td className="px-4 py-3 font-mono text-slate-600">
+                        <td className="px-4 py-3 font-mono text-slate-600" onClick={(e) => e.stopPropagation()}>
                           {pi.sourceOrderId ? (
-                            <span className="bg-slate-100 px-1.5 py-0.5 rounded border border-slate-200">
+                            <Link
+                              href={`/orders?id=${encodeURIComponent(pi.sourceOrderId)}`}
+                              className="bg-slate-100 hover:bg-emerald-50 hover:text-emerald-700 px-1.5 py-0.5 rounded border border-slate-200 transition-colors"
+                              title="Open source order details"
+                            >
                               {pi.sourceOrderId}
-                            </span>
+                            </Link>
                           ) : (
                             '-'
                           )}
@@ -281,16 +307,30 @@ function PIContent() {
                         <td className="px-4 py-3 text-slate-700 max-w-xs truncate" title={pi.allSummary}>
                           {pi.allSummary || `${pi.items?.length || 0} item(s)`}
                         </td>
-                        <td className="px-4 py-3 text-right space-x-1.5 whitespace-nowrap">
+                        <td
+                          className="px-4 py-3 text-right space-x-1.5 whitespace-nowrap"
+                          onClick={(e) => e.stopPropagation()}
+                        >
                           <button
                             type="button"
-                            onClick={() => handleOpenPI(pi, 'edit')}
+                            onClick={() => handleOpenPI(pi, 'details')}
                             className="inline-flex items-center gap-1 px-2.5 py-1.5 bg-white hover:bg-slate-50 text-slate-700 border border-slate-300 rounded text-xs font-semibold transition-colors shadow-sm"
-                            title="Update item prices or add new items"
+                            title="View complete Proforma Invoice details"
                           >
-                            <Edit className="w-3.5 h-3.5 text-blue-600" />
-                            <span>Edit</span>
+                            <Eye className="w-3.5 h-3.5 text-slate-600" />
+                            <span>Details</span>
                           </button>
+                          {canEdit && (
+                            <button
+                              type="button"
+                              onClick={() => handleOpenPI(pi, 'edit')}
+                              className="inline-flex items-center gap-1 px-2.5 py-1.5 bg-white hover:bg-slate-50 text-slate-700 border border-slate-300 rounded text-xs font-semibold transition-colors shadow-sm"
+                              title="Update item prices or add new items"
+                            >
+                              <Edit className="w-3.5 h-3.5 text-blue-600" />
+                              <span>Edit</span>
+                            </button>
+                          )}
                           <button
                             type="button"
                             onClick={() => handleOpenPI(pi, 'history')}

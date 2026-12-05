@@ -1,8 +1,9 @@
 'use client';
 
 import React, { useEffect, useState, Suspense } from 'react';
+import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
-import { FileText, Search, Plus, AlertCircle, CheckCircle, Printer, Edit, History } from 'lucide-react';
+import { FileText, Search, Plus, AlertCircle, CheckCircle, Printer, Edit, History, Eye } from 'lucide-react';
 import { Header } from '../../components/layout/Header';
 import { CompanyTabs } from '../../components/common/CompanyTabs';
 import { AdminDeleteButton } from '../../components/common/AdminDeleteButton';
@@ -15,7 +16,9 @@ import { useCompany } from '../../lib/company-context';
 function QuotationsContent() {
   const searchParams = useSearchParams();
   const enqParam = searchParams.get('enquiry');
-  const { canGenerateQuotation } = useAuth();
+  const docIdParam = searchParams.get('id');
+  const { user, canGenerateQuotation } = useAuth();
+  const canEdit = user?.role !== 'VIEWER';
   const { activeCompany, canSwitchCompany } = useCompany();
 
   const [selectedCompany, setSelectedCompany] = useState<CompanyEntity | 'ALL'>(activeCompany);
@@ -34,9 +37,10 @@ function QuotationsContent() {
 
   // Edit & Version History Modal State
   const [selectedQuotation, setSelectedQuotation] = useState<Quotation | null>(null);
-  const [modalTab, setModalTab] = useState<DocumentModalTab>('edit');
+  const [modalTab, setModalTab] = useState<DocumentModalTab>('details');
+  const [handledDeepLinkId, setHandledDeepLinkId] = useState<string | null>(null);
 
-  const handleOpenQuotation = (q: Quotation, tab: DocumentModalTab = 'edit') => {
+  const handleOpenQuotation = (q: Quotation, tab: DocumentModalTab = 'details') => {
     setSelectedQuotation(q);
     setModalTab(tab);
   };
@@ -100,6 +104,17 @@ function QuotationsContent() {
       setShowModal(true);
     }
   }, [enqParam]);
+
+  // Open detail modal automatically when navigated via ?id=...
+  useEffect(() => {
+    if (!docIdParam || handledDeepLinkId === docIdParam) return;
+    const pool = allQuotations.length > 0 ? allQuotations : quotations;
+    const matched = pool.find((q) => q.id === docIdParam);
+    if (matched) {
+      setHandledDeepLinkId(docIdParam);
+      handleOpenQuotation(matched, 'details');
+    }
+  }, [docIdParam, quotations, allQuotations, handledDeepLinkId]);
 
   const handleGenerate = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -236,13 +251,20 @@ function QuotationsContent() {
                   quotations.map((q, idx) => {
                     const isPanels = q.company === 'AMBICA_PANELS' || q.id.includes('APIPL');
                     return (
-                      <tr key={`${q.id}-${idx}`} className="hover:bg-slate-50 transition-colors">
+                      <tr
+                        key={`${q.id}-${idx}`}
+                        onClick={() => handleOpenQuotation(q, 'details')}
+                        className="hover:bg-slate-50 transition-colors cursor-pointer"
+                      >
                         <td className={`px-4 py-3 font-mono font-bold ${isPanels ? 'text-indigo-600' : 'text-orange-600'}`}>
                           <button
                             type="button"
-                            onClick={() => handleOpenQuotation(q, 'edit')}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              handleOpenQuotation(q, 'details');
+                            }}
                             className="flex items-center gap-1.5 text-left group hover:underline focus:outline-none cursor-pointer"
-                            title="Click quotation to edit pricing, manage items, and view version history"
+                            title="Open full quotation details, items, version history, and PDF preview"
                           >
                             <span className="group-hover:opacity-80 underline decoration-dotted underline-offset-2">{q.id}</span>
                             {q.version && q.version > 1 ? (
@@ -269,11 +291,15 @@ function QuotationsContent() {
                         </td>
                         <td className="px-4 py-3 text-slate-600 font-mono">{q.date}</td>
                         <td className="px-4 py-3 font-semibold text-slate-900">{q.customer}</td>
-                        <td className="px-4 py-3 font-mono text-slate-600">
+                        <td className="px-4 py-3 font-mono text-slate-600" onClick={(e) => e.stopPropagation()}>
                           {q.sourceEnquiryId ? (
-                            <span className="bg-slate-100 px-1.5 py-0.5 rounded border border-slate-200">
+                            <Link
+                              href={`/enquiries?id=${encodeURIComponent(q.sourceEnquiryId)}`}
+                              className="bg-slate-100 hover:bg-orange-50 hover:text-orange-700 px-1.5 py-0.5 rounded border border-slate-200 transition-colors"
+                              title="Open source enquiry details"
+                            >
                               {q.sourceEnquiryId}
-                            </span>
+                            </Link>
                           ) : (
                             '-'
                           )}
@@ -281,16 +307,30 @@ function QuotationsContent() {
                         <td className="px-4 py-3 text-slate-700 max-w-xs truncate" title={q.allSummary}>
                           {q.allSummary || `${q.items?.length || 0} item(s)`}
                         </td>
-                        <td className="px-4 py-3 text-right space-x-1.5 whitespace-nowrap">
+                        <td
+                          className="px-4 py-3 text-right space-x-1.5 whitespace-nowrap"
+                          onClick={(e) => e.stopPropagation()}
+                        >
                           <button
                             type="button"
-                            onClick={() => handleOpenQuotation(q, 'edit')}
+                            onClick={() => handleOpenQuotation(q, 'details')}
                             className="inline-flex items-center gap-1 px-2.5 py-1.5 bg-white hover:bg-slate-50 text-slate-700 border border-slate-300 rounded text-xs font-semibold transition-colors shadow-sm"
-                            title="Update item prices or add new items"
+                            title="View complete quotation details"
                           >
-                            <Edit className="w-3.5 h-3.5 text-blue-600" />
-                            <span>Edit</span>
+                            <Eye className="w-3.5 h-3.5 text-slate-600" />
+                            <span>Details</span>
                           </button>
+                          {canEdit && (
+                            <button
+                              type="button"
+                              onClick={() => handleOpenQuotation(q, 'edit')}
+                              className="inline-flex items-center gap-1 px-2.5 py-1.5 bg-white hover:bg-slate-50 text-slate-700 border border-slate-300 rounded text-xs font-semibold transition-colors shadow-sm"
+                              title="Update item prices or add new items"
+                            >
+                              <Edit className="w-3.5 h-3.5 text-blue-600" />
+                              <span>Edit</span>
+                            </button>
+                          )}
                           <button
                             type="button"
                             onClick={() => handleOpenQuotation(q, 'history')}
