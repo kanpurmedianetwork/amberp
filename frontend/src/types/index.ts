@@ -271,7 +271,7 @@ export interface EditLogEntry {
   userRole: UserRole;
   ipAddress: string;
   action: 'CREATE' | 'UPDATE' | 'DELETE' | 'GENERATE' | 'STATUS_CHANGE';
-  entityType: 'ENQUIRY' | 'CUSTOMER' | 'PRODUCT' | 'QUOTATION' | 'PI' | 'ORDER';
+  entityType: 'ENQUIRY' | 'CUSTOMER' | 'PRODUCT' | 'QUOTATION' | 'PI' | 'ORDER' | 'USER';
   entityId: string;
   details: string;
   userAgent: string;
@@ -307,5 +307,15 @@ export interface TrustedIpRecord {
   userRole: UserRole;
   ips: string[];
   updatedAt: string;
+  updatedBy?: string;
+}
+
+export interface ManagedUserAccess {
+  email: string;
+  name: string;
+  role: UserRole;
+  allowedCompanies: CompanyEntity[];
+  isPrimaryAdmin?: boolean;
+  updatedAt?: string;
   updatedBy?: string;
 }

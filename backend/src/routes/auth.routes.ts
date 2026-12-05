@@ -92,6 +92,11 @@ authRouter.get('/me', authMiddleware, async (req: AuthenticatedRequest, res: Res
   res.json({ user: req.user });
 });
 
-authRouter.get('/users', authMiddleware, requireRole(['ADMIN']), (_req: AuthenticatedRequest, res: Response) => {
-  res.json({ users: AuthService.listAuthorizedUsers() });
+authRouter.get('/users', authMiddleware, requireRole(['ADMIN']), async (_req: AuthenticatedRequest, res: Response) => {
+  try {
+    const users = await AuthService.listAuthorizedUsers();
+    res.json({ users });
+  } catch (err: any) {
+    res.status(500).json({ error: err.message || 'Failed to load employee directory.' });
+  }
 });

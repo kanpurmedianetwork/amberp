@@ -8,6 +8,7 @@ import {
 import { DatabaseService } from '../services/database.service';
 import { AuditService } from '../services/audit.service';
 import { IpApprovalService } from '../services/ip-approval.service';
+import { UserAccessService } from '../services/user-access.service';
 import { CompanyEntity } from '../types';
 
 export const adminRouter = Router();
@@ -329,5 +330,51 @@ adminRouter.post('/trusted-ips/revoke', async (req: AuthenticatedRequest, res: R
     });
   } catch (err: any) {
     res.status(400).json({ error: err.message || 'Failed to revoke trusted IP.' });
+  }
+});
+
+// ==========================================
+// 6. USER ACCESS LEVEL MANAGEMENT (ADMIN ONLY)
+// ==========================================
+adminRouter.get('/users', async (_req: AuthenticatedRequest, res: Response) => {
+  try {
+    const users = await UserAccessService.listUsers();
+    res.json({ users });
+  } catch (err: any) {
+    res.status(500).json({ error: err.message || 'Failed to load user access directory.' });
+  }
+});
+
+adminRouter.put('/users/access', async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const { email, role, allowedCompanies, name } = req.body || {};
+    if (!email) {
+      return res.status(400).json({ error: 'Employee email is required.' });
+    }
+
+    const updated = await UserAccessService.updateUserAccess(
+      email,
+      { role, allowedCompanies, name },
+      req.user!.email
+    );
+
+    const ip = AuditService.getClientIp(req);
+    const userAgent = (req.headers['user-agent'] as string) || 'Unknown Device';
+    AuditService.recordEdit({
+      user: req.user!,
+      ip,
+      action: 'UPDATE',
+      entityType: 'USER',
+      entityId: updated.email,
+      details: `Updated access for ${updated.name} -> Role: ${updated.role}, Companies: ${updated.allowedCompanies.join(', ')}`,
+      userAgent,
+    }).catch(() => {});
+
+    res.json({
+      user: updated,
+      message: `Updated access for ${updated.name} (${updated.role}).`,
+    });
+  } catch (err: any) {
+    res.status(400).json({ error: err.message || 'Failed to update user access level.' });
   }
 });

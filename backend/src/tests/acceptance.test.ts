@@ -4,6 +4,7 @@ import { DatabaseService } from '../services/database.service';
 import { FirestoreService } from '../services/firestore.service';
 import { SequenceService } from '../services/sequence.service';
 import { IpApprovalService } from '../services/ip-approval.service';
+import { UserAccessService } from '../services/user-access.service';
 import {
   canUserAccessCompany,
   getReadCompanyScope,
@@ -46,7 +47,7 @@ async function runAcceptanceTests() {
   ];
 
   for (const acc of accounts) {
-    const profile = AuthService.resolveAuthorizedProfile(acc.email);
+    const profile = await AuthService.resolveAuthorizedProfile(acc.email);
     const token = AuthService.signSessionToken(profile);
     const verified = await AuthService.verifySessionToken(token);
     if (verified.role !== acc.expectedRole) {
@@ -64,7 +65,7 @@ async function runAcceptanceTests() {
   // Test 2: Unauthorized Account & Forged Token Rejection
   console.log('\n[TEST 2] Testing Unauthorized Account & Forged JWT Rejection:');
   try {
-    AuthService.resolveAuthorizedProfile('unknown.intruder@gmail.com');
+    await AuthService.resolveAuthorizedProfile('unknown.intruder@gmail.com');
     throw new Error('FAILED: Unauthorized account was permitted!');
   } catch (err: any) {
     console.log(`  ✓ Blocked unauthorized email: "${err.message}"`);
@@ -84,8 +85,8 @@ async function runAcceptanceTests() {
 
   // Test 3: Server-Side Company Access Guard Enforcement
   console.log('\n[TEST 3] Testing Server-Side Company Access Guards:');
-  const salesUser = AuthService.resolveAuthorizedProfile('marketing@ambicaengineers.in');
-  const mohitUser = AuthService.resolveAuthorizedProfile('mohit@ambicaengineers.in');
+  const salesUser = await AuthService.resolveAuthorizedProfile('marketing@ambicaengineers.in');
+  const mohitUser = await AuthService.resolveAuthorizedProfile('mohit@ambicaengineers.in');
 
   const resPanelsRead = createMockRes();
   const deniedPanelsRead = getReadCompanyScope({ user: salesUser } as any, resPanelsRead, 'AMBICA_PANELS');
@@ -276,6 +277,57 @@ async function runAcceptanceTests() {
   }
   await DatabaseService.deleteEntityRecord('products', tempProd.id, 'AMBICA_ENGINEERS');
   console.log(`  ✓ Product ${tempProd.id} auto-moved prior price 1000 -> oldPrice and cleaned up`);
+
+  // Test 10: Admin Dynamic User Access Level Management & Anti-Lockout Guard
+  console.log('\n[TEST 10] Testing Admin User Access Management & Anti-Lockout Guard:');
+  const originalAccountsUser = await AuthService.resolveAuthorizedProfile('accounts@ambicaengineers.in');
+  const promotedUser = await UserAccessService.updateUserAccess(
+    'accounts@ambicaengineers.in',
+    {
+      role: 'SALES',
+      allowedCompanies: ['AMBICA_ENGINEERS', 'AMBICA_PANELS'],
+    },
+    'mohit@ambicaengineers.in'
+  );
+  const resolvedAfterPromote = await AuthService.resolveAuthorizedProfile('accounts@ambicaengineers.in');
+  if (
+    promotedUser.role !== 'SALES' ||
+    resolvedAfterPromote.role !== 'SALES' ||
+    !resolvedAfterPromote.allowedCompanies.includes('AMBICA_PANELS')
+  ) {
+    throw new Error(`FAILED: Dynamic user access update did not persist/resolve: ${JSON.stringify(resolvedAfterPromote)}`);
+  }
+  console.log(
+    `  ✓ Updated accounts@ambicaengineers.in -> [${resolvedAfterPromote.role}] (${resolvedAfterPromote.allowedCompanies.join(', ')})`
+  );
+
+  let primaryAdminBlocked = false;
+  try {
+    await UserAccessService.updateUserAccess(
+      'mohit@ambicaengineers.in',
+      { role: 'VIEWER', allowedCompanies: ['AMBICA_ENGINEERS'] },
+      'mohit@ambicaengineers.in'
+    );
+  } catch (err: any) {
+    primaryAdminBlocked = true;
+    console.log(`  ✓ Blocked primary admin lockout attempt: "${err.message}"`);
+  }
+  if (!primaryAdminBlocked) {
+    throw new Error('FAILED: Primary admin was allowed to be downgraded!');
+  }
+
+  // Restore accounts@ default access by removing the temporary override doc
+  await FirestoreService.deleteRecord('AMBICA_ENGINEERS', 'docLogs', 'USERACCESS-accounts_ambicaengineers_in').catch(
+    () => {}
+  );
+  const restoredAccountsUser = await AuthService.resolveAuthorizedProfile('accounts@ambicaengineers.in');
+  if (
+    restoredAccountsUser.role !== originalAccountsUser.role ||
+    restoredAccountsUser.allowedCompanies.join(',') !== originalAccountsUser.allowedCompanies.join(',')
+  ) {
+    throw new Error(`FAILED: Cleanup did not restore accounts@ default access: ${JSON.stringify(restoredAccountsUser)}`);
+  }
+  console.log('  ✓ Cleaned up test override and verified default access restored');
 
   console.log('\n================================================================');
   console.log(' ALL HARDENED ACCESS & DUAL-DB CHECKS PASSED!');

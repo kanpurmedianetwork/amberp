@@ -18,6 +18,9 @@ import {
   ShieldAlert,
   XCircle,
   Trash2,
+  Users,
+  Save,
+  Building2,
 } from 'lucide-react';
 import { Header } from '../../components/layout/Header';
 import { CompanyTabs } from '../../components/common/CompanyTabs';
@@ -32,6 +35,8 @@ import {
   CompanyEntity,
   IpApprovalRequest,
   TrustedIpRecord,
+  ManagedUserAccess,
+  UserRole,
 } from '../../types';
 
 export default function AdminAuditPage() {
@@ -40,7 +45,7 @@ export default function AdminAuditPage() {
   const isAdmin = user?.role === 'ADMIN';
 
   const [selectedCompany, setSelectedCompany] = useState<CompanyEntity | 'ALL'>(activeCompany);
-  const [activeTab, setActiveTab] = useState<'export' | 'exportHistory' | 'logins' | 'edits' | 'ipApprovals'>('export');
+  const [activeTab, setActiveTab] = useState<'access' | 'export' | 'exportHistory' | 'logins' | 'edits' | 'ipApprovals'>('export');
   const [stats, setStats] = useState<AuditStats | null>(null);
   const [exportLogs, setExportLogs] = useState<ExportLogEntry[]>([]);
   const [loginLogs, setLoginLogs] = useState<LoginLogEntry[]>([]);
@@ -48,8 +53,29 @@ export default function AdminAuditPage() {
   const [ipApprovals, setIpApprovals] = useState<IpApprovalRequest[]>([]);
   const [trustedIps, setTrustedIps] = useState<TrustedIpRecord[]>([]);
   const [pendingIpCount, setPendingIpCount] = useState(0);
+  const [managedUsers, setManagedUsers] = useState<ManagedUserAccess[]>([]);
+  const [accessDrafts, setAccessDrafts] = useState<Record<string, { role: UserRole; allowedCompanies: CompanyEntity[] }>>({});
+  const [savingUserEmail, setSavingUserEmail] = useState<string | null>(null);
+  const [accessNotice, setAccessNotice] = useState('');
+  const [accessError, setAccessError] = useState('');
   const [actionBusyId, setActionBusyId] = useState<string | null>(null);
   const [approvalNotice, setApprovalNotice] = useState('');
+
+  // Support deep links like /admin?tab=access or /admin?tab=ipApprovals
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const tabParam = new URLSearchParams(window.location.search).get('tab');
+    if (
+      tabParam === 'access' ||
+      tabParam === 'export' ||
+      tabParam === 'exportHistory' ||
+      tabParam === 'logins' ||
+      tabParam === 'edits' ||
+      tabParam === 'ipApprovals'
+    ) {
+      setActiveTab(tabParam);
+    }
+  }, []);
 
   const [loading, setLoading] = useState(true);
   const [downloading, setDownloading] = useState<string | null>(null);
@@ -75,12 +101,13 @@ export default function AdminAuditPage() {
       }
 
       const compParam = selectedCompany !== 'ALL' ? `?company=${selectedCompany}` : '';
-      const [statsRes, exportsRes, loginsRes, editsRes, approvalsRes] = await Promise.all([
+      const [statsRes, exportsRes, loginsRes, editsRes, approvalsRes, usersRes] = await Promise.all([
         fetch(`${API_BASE}/admin/audit/stats${compParam}`, { headers }),
         fetch(`${API_BASE}/admin/audit/exports${compParam}`, { headers }),
         fetch(`${API_BASE}/admin/audit/logins${compParam}`, { headers }),
         fetch(`${API_BASE}/admin/audit/edits${compParam}`, { headers }),
         fetch(`${API_BASE}/admin/ip-approvals`, { headers }),
+        fetch(`${API_BASE}/admin/users`, { headers }),
       ]);
 
       if (statsRes.ok) {
@@ -105,6 +132,19 @@ export default function AdminAuditPage() {
         setTrustedIps(data.trustedIps || []);
         setPendingIpCount(data.pendingCount || 0);
       }
+      if (usersRes.ok) {
+        const data = await usersRes.json();
+        const usersList: ManagedUserAccess[] = data.users || [];
+        setManagedUsers(usersList);
+        const initialDrafts: Record<string, { role: UserRole; allowedCompanies: CompanyEntity[] }> = {};
+        for (const u of usersList) {
+          initialDrafts[u.email] = {
+            role: u.role,
+            allowedCompanies: [...(u.allowedCompanies || ['AMBICA_ENGINEERS'])],
+          };
+        }
+        setAccessDrafts(initialDrafts);
+      }
     } catch (err) {
       console.warn('Failed to load audit data:', err);
     } finally {
@@ -117,6 +157,65 @@ export default function AdminAuditPage() {
       fetchAuditData();
     }
   }, [isAdmin, token, selectedCompany]);
+
+  const handleDraftRoleChange = (email: string, role: UserRole) => {
+    setAccessNotice('');
+    setAccessError('');
+    setAccessDrafts((prev) => {
+      const current = prev[email] || { role: 'VIEWER', allowedCompanies: ['AMBICA_ENGINEERS'] };
+      return {
+        ...prev,
+        [email]: { ...current, role },
+      };
+    });
+  };
+
+  const handleToggleCompanyAccess = (email: string, company: CompanyEntity) => {
+    setAccessNotice('');
+    setAccessError('');
+    setAccessDrafts((prev) => {
+      const current = prev[email] || { role: 'VIEWER', allowedCompanies: ['AMBICA_ENGINEERS'] };
+      const exists = current.allowedCompanies.includes(company);
+      const nextCompanies = exists
+        ? current.allowedCompanies.filter((c) => c !== company)
+        : [...current.allowedCompanies, company];
+
+      if (nextCompanies.length === 0) {
+        setAccessError('Each employee must retain access to at least one company workspace.');
+        return prev;
+      }
+
+      return {
+        ...prev,
+        [email]: { ...current, allowedCompanies: nextCompanies },
+      };
+    });
+  };
+
+  const handleSaveUserAccess = async (emp: ManagedUserAccess) => {
+    const draft = accessDrafts[emp.email];
+    if (!draft) return;
+
+    setSavingUserEmail(emp.email);
+    setAccessNotice('');
+    setAccessError('');
+    try {
+      const res = await apiRequest<{ user: ManagedUserAccess; message: string }>('/admin/users/access', {
+        method: 'PUT',
+        body: JSON.stringify({
+          email: emp.email,
+          role: draft.role,
+          allowedCompanies: draft.allowedCompanies,
+        }),
+      });
+      setAccessNotice(res.message);
+      await fetchAuditData();
+    } catch (err: any) {
+      setAccessError(err.message || 'Failed to update employee access level.');
+    } finally {
+      setSavingUserEmail(null);
+    }
+  };
 
   const handleApprovalDecision = async (id: string, decision: 'APPROVED' | 'REJECTED') => {
     setActionBusyId(id);
@@ -377,6 +476,18 @@ export default function AdminAuditPage() {
         {/* Navigation Tabs */}
         <div className="flex items-center gap-2 border-b border-slate-200 bg-white px-3 sm:px-4 pt-2 rounded-t-lg shadow-sm overflow-x-auto whitespace-nowrap">
           <button
+            onClick={() => setActiveTab('access')}
+            className={`pb-3 px-3 text-xs font-bold border-b-2 transition-colors flex items-center gap-2 flex-shrink-0 ${
+              activeTab === 'access'
+                ? isPanels ? 'border-indigo-600 text-indigo-600' : 'border-orange-600 text-orange-600'
+                : 'border-transparent text-slate-600 hover:text-slate-900'
+            }`}
+          >
+            <Users className="w-4 h-4" />
+            <span>Access Control ({managedUsers.length})</span>
+          </button>
+
+          <button
             onClick={() => setActiveTab('ipApprovals')}
             className={`pb-3 px-3 text-xs font-bold border-b-2 transition-colors flex items-center gap-2 flex-shrink-0 ${
               activeTab === 'ipApprovals'
@@ -457,6 +568,191 @@ export default function AdminAuditPage() {
             </button>
           </div>
         </div>
+
+        {/* TAB: ACCESS CONTROL & ROLE MANAGEMENT */}
+        {activeTab === 'access' && (
+          <div className="space-y-4">
+            {accessNotice && (
+              <div className="p-3 bg-emerald-50 border border-emerald-200 rounded-lg text-xs text-emerald-800 flex items-center gap-2">
+                <CheckCircle className="w-4 h-4 text-emerald-600 flex-shrink-0" />
+                <span>{accessNotice}</span>
+              </div>
+            )}
+            {accessError && (
+              <div className="p-3 bg-rose-50 border border-rose-200 rounded-lg text-xs text-rose-800 flex items-center gap-2">
+                <AlertTriangle className="w-4 h-4 text-rose-600 flex-shrink-0" />
+                <span>{accessError}</span>
+              </div>
+            )}
+
+            <div className="bg-white rounded-lg border border-slate-200 shadow-sm overflow-hidden p-4 space-y-4">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-100 pb-3">
+                <div>
+                  <h3 className="text-xs font-bold text-slate-900 uppercase tracking-wider">
+                    Team Role &amp; Company Workspace Permissions
+                  </h3>
+                  <p className="text-[11px] text-slate-500 mt-0.5">
+                    Update an employee&apos;s ERP role or toggle Ambica Engineers / Ambica Panels access. Changes take effect immediately on their next request.
+                  </p>
+                </div>
+                <span className="text-[11px] font-semibold px-2.5 py-1 rounded bg-amber-50 text-amber-800 border border-amber-200 self-start sm:self-center">
+                  Admin Control · Audited
+                </span>
+              </div>
+
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-xs">
+                  <thead className="bg-slate-100 text-slate-700 font-bold border-b border-slate-200 uppercase text-[10px] tracking-wider">
+                    <tr>
+                      <th className="px-4 py-3">Employee</th>
+                      <th className="px-4 py-3">Role / Access Level</th>
+                      <th className="px-4 py-3">Allowed Companies</th>
+                      <th className="px-4 py-3">Last Updated</th>
+                      <th className="px-4 py-3 text-right">Save Changes</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {managedUsers.length === 0 ? (
+                      <tr>
+                        <td colSpan={5} className="px-4 py-8 text-center text-slate-400 text-xs">
+                          Loading employee directory...
+                        </td>
+                      </tr>
+                    ) : (
+                      managedUsers.map((emp) => {
+                        const draft = accessDrafts[emp.email] || {
+                          role: emp.role,
+                          allowedCompanies: emp.allowedCompanies,
+                        };
+                        const isLockedPrimary = Boolean(emp.isPrimaryAdmin);
+                        const companiesChanged =
+                          [...draft.allowedCompanies].sort().join(',') !==
+                          [...(emp.allowedCompanies || [])].sort().join(',');
+                        const isDirty = draft.role !== emp.role || companiesChanged;
+                        const isSaving = savingUserEmail === emp.email;
+
+                        return (
+                          <tr key={emp.email} className="hover:bg-slate-50 transition-colors">
+                            <td className="px-4 py-3 whitespace-nowrap">
+                              <div className="flex items-center gap-2">
+                                <span className="font-bold text-slate-900">{emp.name}</span>
+                                {isLockedPrimary && (
+                                  <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-amber-100 text-amber-800 border border-amber-300">
+                                    Primary Admin
+                                  </span>
+                                )}
+                              </div>
+                              <div className="text-[11px] font-mono text-slate-500">{emp.email}</div>
+                            </td>
+                            <td className="px-4 py-3 whitespace-nowrap">
+                              <select
+                                aria-label={`Role for ${emp.email}`}
+                                value={draft.role}
+                                disabled={isLockedPrimary || isSaving}
+                                onChange={(e) => handleDraftRoleChange(emp.email, e.target.value as UserRole)}
+                                className="px-2.5 py-1.5 text-xs border border-slate-300 rounded-md bg-white text-slate-800 font-semibold disabled:bg-slate-100 disabled:text-slate-500"
+                              >
+                                <option value="ADMIN">ADMIN — Full Access &amp; Deletes</option>
+                                <option value="SALES">SALES — Enquiries, Quotes, PIs</option>
+                                <option value="OPERATIONS">OPERATIONS — Enquiries, PIs &amp; Dispatches</option>
+                                <option value="VIEWER">VIEWER — Read-Only Access</option>
+                              </select>
+                            </td>
+                            <td className="px-4 py-3">
+                              <div className="flex flex-wrap items-center gap-2">
+                                <button
+                                  type="button"
+                                  disabled={isLockedPrimary || isSaving}
+                                  onClick={() => handleToggleCompanyAccess(emp.email, 'AMBICA_ENGINEERS')}
+                                  className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded text-[11px] font-semibold border transition-colors disabled:opacity-70 ${
+                                    draft.allowedCompanies.includes('AMBICA_ENGINEERS')
+                                      ? 'bg-orange-50 text-orange-800 border-orange-300'
+                                      : 'bg-white text-slate-500 border-slate-200 hover:bg-slate-50'
+                                  }`}
+                                >
+                                  <Building2 className="w-3 h-3" />
+                                  <span>Ambica Engineers</span>
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={isLockedPrimary || isSaving}
+                                  onClick={() => handleToggleCompanyAccess(emp.email, 'AMBICA_PANELS')}
+                                  className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded text-[11px] font-semibold border transition-colors disabled:opacity-70 ${
+                                    draft.allowedCompanies.includes('AMBICA_PANELS')
+                                      ? 'bg-indigo-50 text-indigo-800 border-indigo-300'
+                                      : 'bg-white text-slate-500 border-slate-200 hover:bg-slate-50'
+                                  }`}
+                                >
+                                  <Building2 className="w-3 h-3" />
+                                  <span>Ambica Panels</span>
+                                </button>
+                              </div>
+                            </td>
+                            <td className="px-4 py-3 whitespace-nowrap text-[11px] text-slate-500">
+                              {emp.updatedAt ? (
+                                <div>
+                                  <div className="font-mono text-slate-700">
+                                    {new Date(emp.updatedAt).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' })}
+                                  </div>
+                                  {emp.updatedBy && <div className="text-[10px]">by {emp.updatedBy}</div>}
+                                </div>
+                              ) : (
+                                <span>Default allowlist</span>
+                              )}
+                            </td>
+                            <td className="px-4 py-3 whitespace-nowrap text-right">
+                              {isLockedPrimary ? (
+                                <span className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-400">
+                                  <Lock className="w-3.5 h-3.5" />
+                                  Protected
+                                </span>
+                              ) : (
+                                <button
+                                  type="button"
+                                  disabled={!isDirty || isSaving}
+                                  onClick={() => handleSaveUserAccess(emp)}
+                                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-semibold transition-colors ${
+                                    isDirty
+                                      ? isPanels
+                                        ? 'bg-indigo-600 hover:bg-indigo-700 text-white shadow-xs'
+                                        : 'bg-orange-600 hover:bg-orange-700 text-white shadow-xs'
+                                      : 'bg-slate-100 text-slate-400 cursor-not-allowed'
+                                  }`}
+                                >
+                                  <Save className="w-3.5 h-3.5" />
+                                  <span>{isSaving ? 'Saving...' : 'Save Access'}</span>
+                                </button>
+                              )}
+                            </td>
+                          </tr>
+                        );
+                      })
+                    )}
+                  </tbody>
+                </table>
+              </div>
+
+              <div className="pt-2 border-t border-slate-100 grid grid-cols-1 md:grid-cols-4 gap-2 text-[11px] text-slate-600">
+                <div className="p-2.5 rounded bg-amber-50/70 border border-amber-200/70">
+                  <span className="font-bold text-amber-900 block">ADMIN</span>
+                  Full access, approvals, user access control, exports &amp; record deletion.
+                </div>
+                <div className="p-2.5 rounded bg-blue-50/70 border border-blue-200/70">
+                  <span className="font-bold text-blue-900 block">SALES</span>
+                  Create enquiries, quotations, PIs, convert orders &amp; manage customers/products.
+                </div>
+                <div className="p-2.5 rounded bg-emerald-50/70 border border-emerald-200/70">
+                  <span className="font-bold text-emerald-900 block">OPERATIONS</span>
+                  Create enquiries &amp; PIs, manage customers/products, fulfill dispatches.
+                </div>
+                <div className="p-2.5 rounded bg-slate-50 border border-slate-200">
+                  <span className="font-bold text-slate-800 block">VIEWER</span>
+                  Read-only visibility across permitted company workspaces.
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
 
         {/* TAB 0: LOGIN IP APPROVALS & TRUSTED IP MANAGER */}
         {activeTab === 'ipApprovals' && (
@@ -959,6 +1255,7 @@ export default function AdminAuditPage() {
                   <option value="PI">Proforma Invoices</option>
                   <option value="CUSTOMER">Customers</option>
                   <option value="PRODUCT">Products</option>
+                  <option value="USER">User Access</option>
                 </select>
               </div>
             </div>

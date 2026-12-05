@@ -174,8 +174,8 @@ export class AuditService {
   public static async recordEdit(data: {
     user: UserProfile;
     ip: string;
-    action: 'CREATE' | 'UPDATE' | 'DELETE' | 'GENERATE' | 'STATUS_CHANGE';
-    entityType: 'ENQUIRY' | 'CUSTOMER' | 'PRODUCT' | 'QUOTATION' | 'PI' | 'ORDER';
+    action: EditLogEntry['action'];
+    entityType: EditLogEntry['entityType'];
     entityId: string;
     details: string;
     userAgent: string;

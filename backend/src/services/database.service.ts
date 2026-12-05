@@ -967,7 +967,8 @@ export class DatabaseService {
           docId.startsWith('EXP-') ||
           docId.startsWith('EDT-') ||
           docId.startsWith('IPREQ-') ||
-          docId.startsWith('TRUSTEDIP-')
+          docId.startsWith('TRUSTEDIP-') ||
+          docId.startsWith('USERACCESS-')
         ) {
           continue;
         }

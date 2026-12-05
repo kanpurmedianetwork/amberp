@@ -15,6 +15,7 @@ import {
   ArrowUpRight,
   Printer,
   Plus,
+  ShieldCheck,
 } from 'lucide-react';
 import { Header } from '../components/layout/Header';
 import { apiRequest, getAuthenticatedDocumentUrl } from '../lib/api';
@@ -82,10 +83,13 @@ export default function DashboardPage() {
     { label: 'Next PI', value: stats?.nextPINo },
   ];
 
+  const isAdmin = user?.role === 'ADMIN';
+
   const quickActions = [
     canCreateEnquiry && { label: 'Create Enquiry', href: '/enquiries/new', icon: Plus },
     canGenerateQuotation && { label: 'Quotations', href: '/quotations', icon: FileText },
     canConvertOrder && { label: 'Convert Order', href: '/orders', icon: ShoppingCart },
+    isAdmin && { label: 'Manage User Access', href: '/admin?tab=access', icon: ShieldCheck },
     canManageCustomers && { label: 'Customer GST Directory', href: '/customers', icon: Users },
   ].filter(Boolean) as { label: string; href: string; icon: React.ComponentType<{ className?: string }> }[];
 
@@ -192,7 +196,7 @@ export default function DashboardPage() {
               <p className="text-[11px] text-slate-500">Common tasks for your role</p>
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-1 gap-2">
-              {quickActions.slice(0, 3).map((action) => {
+              {quickActions.slice(0, isAdmin ? 4 : 3).map((action) => {
                 const Icon = action.icon;
                 return (
                   <Link

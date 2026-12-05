@@ -3,6 +3,7 @@ import { OAuth2Client } from 'google-auth-library';
 import jwt from 'jsonwebtoken';
 import { config } from '../config';
 import { UserProfile } from '../types';
+import { UserAccessService } from './user-access.service';
 
 const oauthClient = new OAuth2Client(config.googleClientId);
 const FIREBASE_CERTS_URL =
@@ -89,17 +90,15 @@ async function verifyFirebaseIdToken(idToken: string): Promise<{ email: string; 
 
 export class AuthService {
   /**
-   * Resolves an email against the server allowlist and returns the canonical UserProfile.
+   * Resolves an email against the live employee directory + Firestore overrides and returns canonical UserProfile.
    */
-  public static resolveAuthorizedProfile(
+  public static async resolveAuthorizedProfile(
     email: string,
     fallbackName?: string,
     picture?: string
-  ): UserProfile {
+  ): Promise<UserProfile> {
     const normalized = String(email || '').toLowerCase().trim();
-    const authorized = config.authorizedUsers.find(
-      (u) => u.email.toLowerCase().trim() === normalized
-    );
+    const authorized = await UserAccessService.getEffectiveUser(normalized);
 
     if (!authorized) {
       throw new Error(`Unauthorized: Account ${normalized || '(unknown)'} is not permitted to access Ambica ERP.`);
@@ -164,7 +163,7 @@ export class AuthService {
       claims = await verifyFirebaseIdToken(idToken);
     }
 
-    const profile = this.resolveAuthorizedProfile(claims.email, claims.name, claims.picture);
+    const profile = await this.resolveAuthorizedProfile(claims.email, claims.name, claims.picture);
     const token = this.signSessionToken(profile);
     return { token, user: profile };
   }
@@ -183,7 +182,7 @@ export class AuthService {
         algorithms: ['HS256'],
       }) as jwt.JwtPayload;
       if (decoded && decoded.email) {
-        return this.resolveAuthorizedProfile(String(decoded.email));
+        return await this.resolveAuthorizedProfile(String(decoded.email));
       }
     } catch {
       // Not an app-signed HS256 JWT; verify cryptographically as Firebase ID token below
@@ -191,18 +190,13 @@ export class AuthService {
 
     try {
       const claims = await verifyFirebaseIdToken(token);
-      return this.resolveAuthorizedProfile(claims.email, claims.name, claims.picture);
+      return await this.resolveAuthorizedProfile(claims.email, claims.name, claims.picture);
     } catch {
       throw new Error('Invalid or expired authentication session.');
     }
   }
 
-  public static listAuthorizedUsers() {
-    return config.authorizedUsers.map((u) => ({
-      email: u.email,
-      name: u.name,
-      role: u.role,
-      allowedCompanies: [...u.allowedCompanies],
-    }));
+  public static async listAuthorizedUsers() {
+    return UserAccessService.listUsers();
   }
 }
