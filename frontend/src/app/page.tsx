@@ -39,15 +39,16 @@ export default function DashboardPage() {
     setSelectedCompany(activeCompany);
   }, [activeCompany]);
 
-  const loadData = async (companyScope?: CompanyEntity | 'ALL') => {
+  const loadData = async (companyScope?: CompanyEntity | 'ALL', forceRefresh = false) => {
     setLoading(true);
     setError('');
     const scope = companyScope || selectedCompany;
+    const reqInit: RequestInit = forceRefresh ? { cache: 'no-store' } : {};
     try {
       const companyParam = scope ? `?company=${scope}` : '';
       const [statsRes, historyRes] = await Promise.all([
-        apiRequest<DashboardStats>(`/dashboard${companyParam}`),
-        apiRequest<{ documents: DocLogEntry[] }>(`/documents/history${companyParam}`),
+        apiRequest<DashboardStats>(`/dashboard${companyParam}`, reqInit),
+        apiRequest<{ documents: DocLogEntry[] }>(`/documents/history${companyParam}`, reqInit),
       ]);
       setStats(statsRes);
       setRecentDocs(historyRes.documents.slice(0, 8));
@@ -164,7 +165,7 @@ export default function DashboardPage() {
               </div>
               <button
                 type="button"
-                onClick={() => loadData()}
+                onClick={() => loadData(undefined, true)}
                 disabled={loading}
                 className="inline-flex items-center gap-1.5 h-7 px-2.5 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 text-[11px] font-medium text-slate-600 transition-colors"
               >

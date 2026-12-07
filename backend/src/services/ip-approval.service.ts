@@ -2,10 +2,11 @@ import { FirestoreService } from './firestore.service';
 import { AuditService } from './audit.service';
 import { IpApprovalRequest, TrustedIpRecord, UserProfile } from '../types';
 
-const TRUSTED_CACHE_TTL_MS = 15 * 1000;
+const TRUSTED_CACHE_TTL_MS = 5 * 60 * 1000;
+const TRUSTED_MISS_CACHE_TTL_MS = 60 * 1000;
 
 export class IpApprovalService {
-  private static trustedCache = new Map<string, { record: TrustedIpRecord; fetchedAt: number }>();
+  private static trustedCache = new Map<string, { record: TrustedIpRecord | null; expiresAt: number }>();
 
   public static normalizeIp(rawIp?: string): string {
     const cleaned = String(rawIp || '').split(',')[0].trim();
@@ -37,7 +38,7 @@ export class IpApprovalService {
   private static async getOrSeedTrustedRecord(user: UserProfile): Promise<TrustedIpRecord | null> {
     const email = user.email.toLowerCase().trim();
     const cached = this.trustedCache.get(email);
-    if (cached && Date.now() - cached.fetchedAt < TRUSTED_CACHE_TTL_MS) {
+    if (cached && cached.expiresAt > Date.now()) {
       return cached.record;
     }
 
@@ -56,7 +57,7 @@ export class IpApprovalService {
         updatedAt: existing.updatedAt || new Date().toISOString(),
         updatedBy: existing.updatedBy,
       };
-      this.trustedCache.set(email, { record, fetchedAt: Date.now() });
+      this.trustedCache.set(email, { record, expiresAt: Date.now() + TRUSTED_CACHE_TTL_MS });
       return record;
     }
 
@@ -82,10 +83,11 @@ export class IpApprovalService {
         ...seeded,
         auditType: 'TRUSTED_IPS',
       }).catch(() => {});
-      this.trustedCache.set(email, { record: seeded, fetchedAt: Date.now() });
+      this.trustedCache.set(email, { record: seeded, expiresAt: Date.now() + TRUSTED_CACHE_TTL_MS });
       return seeded;
     }
 
+    this.trustedCache.set(email, { record: null, expiresAt: Date.now() + TRUSTED_MISS_CACHE_TTL_MS });
     return null;
   }
 
@@ -109,7 +111,7 @@ export class IpApprovalService {
       ...record,
       auditType: 'TRUSTED_IPS',
     });
-    this.trustedCache.set(email, { record, fetchedAt: Date.now() });
+    this.trustedCache.set(email, { record, expiresAt: Date.now() + TRUSTED_CACHE_TTL_MS });
     return record;
   }
 

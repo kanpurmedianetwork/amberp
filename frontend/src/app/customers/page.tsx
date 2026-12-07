@@ -81,7 +81,11 @@ export default function CustomersPage() {
   };
 
   useEffect(() => {
-    fetchCustomers(search);
+    const delay = search.trim() ? 300 : 0;
+    const timer = setTimeout(() => {
+      fetchCustomers(search);
+    }, delay);
+    return () => clearTimeout(timer);
   }, [search, selectedCompany]);
 
   useEffect(() => {

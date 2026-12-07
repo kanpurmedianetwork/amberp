@@ -3,6 +3,7 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
 import { CompanyEntity, CompanyProfile } from '../types';
 import { useAuth } from './auth-context';
+import { getCookie, setCookie } from './cookies';
 
 export const COMPANY_PROFILES: Record<CompanyEntity, CompanyProfile> = {
   AMBICA_ENGINEERS: {
@@ -84,14 +85,17 @@ export function CompanyProvider({ children }: { children: React.ReactNode }) {
       setActiveCompanyState('AMBICA_ENGINEERS');
       if (typeof window !== 'undefined') {
         localStorage.setItem(STORAGE_KEY, 'AMBICA_ENGINEERS');
+        setCookie(STORAGE_KEY, 'AMBICA_ENGINEERS', 30 * 24 * 60 * 60);
       }
       return;
     }
 
     if (typeof window !== 'undefined') {
-      const saved = localStorage.getItem(STORAGE_KEY) as CompanyEntity | null;
+      const saved = (localStorage.getItem(STORAGE_KEY) || getCookie(STORAGE_KEY)) as CompanyEntity | null;
       if (saved && allowedCompanies.includes(saved)) {
         setActiveCompanyState(saved);
+        localStorage.setItem(STORAGE_KEY, saved);
+        setCookie(STORAGE_KEY, saved, 30 * 24 * 60 * 60);
       }
     }
   }, [canAccessPanels, allowedCompanies]);
@@ -103,6 +107,7 @@ export function CompanyProvider({ children }: { children: React.ReactNode }) {
     setActiveCompanyState(company);
     if (typeof window !== 'undefined') {
       localStorage.setItem(STORAGE_KEY, company);
+      setCookie(STORAGE_KEY, company, 30 * 24 * 60 * 60);
     }
   };
 

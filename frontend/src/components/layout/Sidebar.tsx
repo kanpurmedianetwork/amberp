@@ -75,18 +75,32 @@ export function Sidebar() {
   useEffect(() => {
     if (!isAdmin) return;
     let active = true;
-    const fetchPending = () => {
+    let lastCheckedAt = 0;
+
+    const fetchPending = (force = false) => {
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+      const now = Date.now();
+      if (!force && now - lastCheckedAt < 90_000) return;
+      lastCheckedAt = now;
       apiRequest<{ pendingCount: number }>('/admin/ip-approvals')
         .then((res) => {
           if (active) setPendingIpCount(res.pendingCount || 0);
         })
         .catch(() => {});
     };
-    fetchPending();
-    const interval = setInterval(fetchPending, 30000);
+
+    fetchPending(true);
+    const interval = setInterval(() => fetchPending(true), 180_000);
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        fetchPending(false);
+      }
+    };
+    document.addEventListener('visibilitychange', onVisibility);
     return () => {
       active = false;
       clearInterval(interval);
+      document.removeEventListener('visibilitychange', onVisibility);
     };
   }, [isAdmin]);
 

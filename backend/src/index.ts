@@ -35,7 +35,18 @@ app.use((req, res, next) => {
     res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
   }
   if (req.path.startsWith('/api/')) {
-    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, private');
+    const cacheableGet =
+      req.method === 'GET' &&
+      !req.path.startsWith('/api/auth') &&
+      !req.path.startsWith('/api/admin') &&
+      !req.path.startsWith('/api/documents/view');
+    if (cacheableGet) {
+      // Allow browser/client ETag validation (304 Not Modified) while preventing stale cross-user caching
+      res.setHeader('Cache-Control', 'private, no-cache');
+      res.setHeader('Vary', 'Origin, Authorization');
+    } else {
+      res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, private');
+    }
   }
   next();
 });

@@ -68,13 +68,14 @@ export default function SettingsPage() {
   const [resetMessage, setResetMessage] = useState('');
   const [resetError, setResetError] = useState('');
 
-  const fetchAdminSettings = async () => {
+  const fetchAdminSettings = async (forceRefresh = false) => {
     if (!isAdmin) return;
     setLoading(true);
+    const reqInit: RequestInit = forceRefresh ? { cache: 'no-store' } : {};
     try {
       const [statusData, usersData] = await Promise.all([
-        apiRequest<SystemStatus>('/settings/status'),
-        apiRequest<{ users: UserProfile[] }>('/auth/users').catch(() => ({ users: [] })),
+        apiRequest<SystemStatus>('/settings/status', reqInit),
+        apiRequest<{ users: UserProfile[] }>('/auth/users', reqInit).catch(() => ({ users: [] })),
       ]);
       setStatus(statusData);
       if (usersData.users) {
@@ -286,7 +287,7 @@ export default function SettingsPage() {
                   </h2>
                 </div>
                 <button
-                  onClick={fetchAdminSettings}
+                  onClick={() => fetchAdminSettings(true)}
                   disabled={loading}
                   className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-600 bg-slate-100 hover:bg-slate-200 rounded transition-colors"
                 >

@@ -28,7 +28,12 @@ type DbHandle =
   | { kind: 'client'; db: Firestore }
   | { kind: 'admin'; db: AdminFirestore };
 
-const CACHE_TTL_MS = 45 * 1000;
+const DEFAULT_CACHE_TTL_MS = 5 * 60 * 1000;
+const DOCLOGS_CACHE_TTL_MS = 10 * 60 * 1000;
+
+function getCacheTtlMs(collectionName: string): number {
+  return collectionName === 'docLogs' ? DOCLOGS_CACHE_TTL_MS : DEFAULT_CACHE_TTL_MS;
+}
 
 export class FirestoreService {
   private static handles: Partial<Record<CompanyEntity, DbHandle>> = {};
@@ -224,7 +229,7 @@ export class FirestoreService {
     this.inFlightCollections.delete(colKey);
     this.recordCache.set(this.getRecordKey(company, collectionName, cleanId), {
       data: sanitized,
-      expiresAt: Date.now() + CACHE_TTL_MS,
+      expiresAt: Date.now() + getCacheTtlMs(collectionName),
     });
   }
 
@@ -260,9 +265,11 @@ export class FirestoreService {
         value = snap.exists() ? snap.data() : null;
       }
 
-      if (value !== null) {
-        this.recordCache.set(recKey, { data: value, expiresAt: Date.now() + CACHE_TTL_MS });
-      }
+      // Cache both hits and confirmed null misses until TTL or local mutation
+      this.recordCache.set(recKey, {
+        data: value,
+        expiresAt: Date.now() + getCacheTtlMs(collectionName),
+      });
       return value;
     } catch (err: any) {
       console.warn(`[Firestore:${company}] Failed to get document ${collectionName}/${id}:`, err.message);
@@ -303,7 +310,10 @@ export class FirestoreService {
           });
         }
 
-        this.collectionCache.set(colKey, { data: map, expiresAt: Date.now() + CACHE_TTL_MS });
+        this.collectionCache.set(colKey, {
+          data: map,
+          expiresAt: Date.now() + getCacheTtlMs(collectionName),
+        });
       } catch (err: any) {
         console.warn(`[Firestore:${company}] Failed to get records from ${collectionName}:`, err.message);
       } finally {

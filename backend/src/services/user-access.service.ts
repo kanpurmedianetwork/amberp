@@ -81,8 +81,35 @@ export class UserAccessService {
   public static async getEffectiveUser(email: string): Promise<ManagedUserAccess | null> {
     const normalized = String(email || '').toLowerCase().trim();
     if (!normalized) return null;
-    const users = await this.listUsers();
-    return users.find((u) => u.email.toLowerCase().trim() === normalized) || null;
+
+    const base = config.authorizedUsers.find((u) => u.email.toLowerCase().trim() === normalized);
+    if (!base) {
+      return null;
+    }
+
+    const isPrimaryAdmin = normalized === PRIMARY_ADMIN_EMAIL;
+    let ov: any = null;
+    if (!isPrimaryAdmin) {
+      try {
+        ov = await FirestoreService.getRecord('AMBICA_ENGINEERS', 'docLogs', this.getDocId(base.email));
+      } catch {
+        ov = null;
+      }
+    }
+
+    return {
+      email: base.email,
+      name: ov?.name && typeof ov.name === 'string' && ov.name.trim() ? ov.name.trim() : base.name,
+      role: !isPrimaryAdmin && ov && VALID_ROLES.includes(ov.role) ? ov.role : base.role,
+      allowedCompanies: isPrimaryAdmin
+        ? ['AMBICA_ENGINEERS', 'AMBICA_PANELS']
+        : ov && Array.isArray(ov.allowedCompanies)
+        ? this.normalizeCompanies(ov.allowedCompanies)
+        : [...base.allowedCompanies],
+      isPrimaryAdmin,
+      updatedAt: ov?.updatedAt,
+      updatedBy: ov?.updatedBy,
+    };
   }
 
   public static async updateUserAccess(

@@ -79,7 +79,11 @@ export default function ProductsPage() {
   };
 
   useEffect(() => {
-    fetchProducts();
+    const delay = search.trim() ? 300 : 0;
+    const timer = setTimeout(() => {
+      fetchProducts();
+    }, delay);
+    return () => clearTimeout(timer);
   }, [search, activeOnly, selectedCompany]);
 
   useEffect(() => {

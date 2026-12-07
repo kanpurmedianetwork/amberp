@@ -83,11 +83,6 @@ authRouter.post('/session', authMiddleware, async (req: AuthenticatedRequest, re
 });
 
 authRouter.get('/me', authMiddleware, async (req: AuthenticatedRequest, res: Response) => {
-  if (req.user) {
-    const ip = AuditService.getClientIp(req);
-    const userAgent = req.headers['user-agent'] || 'Unknown Device';
-    AuditService.recordLogin({ user: req.user, ip, userAgent, status: 'SUCCESS' }).catch(() => {});
-  }
   res.json({ user: req.user });
 });
 

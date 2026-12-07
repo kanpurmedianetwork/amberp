@@ -88,53 +88,40 @@ export default function AdminAuditPage() {
     setSelectedCompany(activeCompany);
   }, [activeCompany]);
 
-  const fetchAuditData = async () => {
+  const fetchAuditData = async (forceRefresh = false) => {
     if (!isAdmin) return;
     setLoading(true);
+    const reqInit: RequestInit = forceRefresh ? { cache: 'no-store' } : {};
     try {
-      const activeToken = token || (typeof window !== 'undefined' ? localStorage.getItem('ambica_token') : null);
-      const headers: Record<string, string> = {
-        'Content-Type': 'application/json',
-      };
-      if (activeToken) {
-        headers['Authorization'] = `Bearer ${activeToken}`;
-      }
-
       const compParam = selectedCompany !== 'ALL' ? `?company=${selectedCompany}` : '';
-      const [statsRes, exportsRes, loginsRes, editsRes, approvalsRes, usersRes] = await Promise.all([
-        fetch(`${API_BASE}/admin/audit/stats${compParam}`, { headers }),
-        fetch(`${API_BASE}/admin/audit/exports${compParam}`, { headers }),
-        fetch(`${API_BASE}/admin/audit/logins${compParam}`, { headers }),
-        fetch(`${API_BASE}/admin/audit/edits${compParam}`, { headers }),
-        fetch(`${API_BASE}/admin/ip-approvals`, { headers }),
-        fetch(`${API_BASE}/admin/users`, { headers }),
+      const [statsRes, exportsRes, loginsRes, editsRes, approvalsRes, usersRes] = await Promise.allSettled([
+        apiRequest<{ stats: AuditStats }>(`/admin/audit/stats${compParam}`, reqInit),
+        apiRequest<{ logs: ExportLogEntry[] }>(`/admin/audit/exports${compParam}`, reqInit),
+        apiRequest<{ logs: LoginLogEntry[] }>(`/admin/audit/logins${compParam}`, reqInit),
+        apiRequest<{ logs: EditLogEntry[] }>(`/admin/audit/edits${compParam}`, reqInit),
+        apiRequest<{ approvals: IpApprovalRequest[]; trustedIps: TrustedIpRecord[]; pendingCount: number }>('/admin/ip-approvals', reqInit),
+        apiRequest<{ users: ManagedUserAccess[] }>('/admin/users', reqInit),
       ]);
 
-      if (statsRes.ok) {
-        const data = await statsRes.json();
-        setStats(data.stats);
+      if (statsRes.status === 'fulfilled') {
+        setStats(statsRes.value.stats);
       }
-      if (exportsRes.ok) {
-        const data = await exportsRes.json();
-        setExportLogs(data.logs || []);
+      if (exportsRes.status === 'fulfilled') {
+        setExportLogs(exportsRes.value.logs || []);
       }
-      if (loginsRes.ok) {
-        const data = await loginsRes.json();
-        setLoginLogs(data.logs || []);
+      if (loginsRes.status === 'fulfilled') {
+        setLoginLogs(loginsRes.value.logs || []);
       }
-      if (editsRes.ok) {
-        const data = await editsRes.json();
-        setEditLogs(data.logs || []);
+      if (editsRes.status === 'fulfilled') {
+        setEditLogs(editsRes.value.logs || []);
       }
-      if (approvalsRes.ok) {
-        const data = await approvalsRes.json();
-        setIpApprovals(data.approvals || []);
-        setTrustedIps(data.trustedIps || []);
-        setPendingIpCount(data.pendingCount || 0);
+      if (approvalsRes.status === 'fulfilled') {
+        setIpApprovals(approvalsRes.value.approvals || []);
+        setTrustedIps(approvalsRes.value.trustedIps || []);
+        setPendingIpCount(approvalsRes.value.pendingCount || 0);
       }
-      if (usersRes.ok) {
-        const data = await usersRes.json();
-        const usersList: ManagedUserAccess[] = data.users || [];
+      if (usersRes.status === 'fulfilled') {
+        const usersList: ManagedUserAccess[] = usersRes.value.users || [];
         setManagedUsers(usersList);
         const initialDrafts: Record<string, { role: UserRole; allowedCompanies: CompanyEntity[] }> = {};
         for (const u of usersList) {
@@ -209,7 +196,7 @@ export default function AdminAuditPage() {
         }),
       });
       setAccessNotice(res.message);
-      await fetchAuditData();
+      await fetchAuditData(true);
     } catch (err: any) {
       setAccessError(err.message || 'Failed to update employee access level.');
     } finally {
@@ -226,7 +213,7 @@ export default function AdminAuditPage() {
         body: JSON.stringify({ decision }),
       });
       setApprovalNotice(res.message);
-      await fetchAuditData();
+      await fetchAuditData(true);
     } catch (err: any) {
       alert(err.message || 'Failed to resolve IP approval.');
     } finally {
@@ -243,7 +230,7 @@ export default function AdminAuditPage() {
         body: JSON.stringify({ email, ip }),
       });
       setApprovalNotice(res.message);
-      await fetchAuditData();
+      await fetchAuditData(true);
     } catch (err: any) {
       alert(err.message || 'Failed to revoke IP.');
     } finally {
@@ -293,7 +280,7 @@ export default function AdminAuditPage() {
       window.URL.revokeObjectURL(downloadUrl);
 
       // Refresh audit logs to reflect new export event
-      setTimeout(() => fetchAuditData(), 600);
+      setTimeout(() => fetchAuditData(true), 600);
     } catch (err: any) {
       alert(`Export Error: ${err.message}`);
     } finally {
@@ -557,7 +544,7 @@ export default function AdminAuditPage() {
 
           <div className="ml-auto pb-2 pl-2 flex-shrink-0">
             <button
-              onClick={fetchAuditData}
+              onClick={() => fetchAuditData(true)}
               disabled={loading}
               className="flex items-center gap-1.5 px-2.5 py-1 text-[11px] font-semibold text-slate-600 bg-slate-100 hover:bg-slate-200 rounded transition-colors"
             >

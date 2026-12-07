@@ -9,7 +9,8 @@ import {
 } from 'firebase/auth';
 import { auth } from './firebase';
 import { CompanyEntity, UserProfile, UserRole } from '../types';
-import { apiRequest, ApiError } from './api';
+import { apiRequest, ApiError, clearApiCache, getStoredToken } from './api';
+import { deleteCookie, getCookie, setCookie } from './cookies';
 
 export interface PendingIpApproval {
   approvalId: string;
@@ -68,6 +69,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     if (typeof window !== 'undefined') {
       localStorage.removeItem('ambica_token');
       localStorage.removeItem('ambica_user');
+      deleteCookie('ambica_token');
+      deleteCookie('ambica_session_verified');
+      clearApiCache();
     }
   };
 
@@ -127,6 +131,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       if (typeof window !== 'undefined') {
         localStorage.setItem('ambica_token', sessionToken);
         localStorage.setItem('ambica_user', JSON.stringify(verifiedProfile));
+        setCookie('ambica_token', sessionToken, 7 * 24 * 60 * 60);
+        setCookie('ambica_session_verified', '1', 300);
       }
 
       return true;
@@ -166,40 +172,49 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     let hydratedEmail = '';
-    const savedToken = localStorage.getItem('ambica_token');
+    const savedToken = getStoredToken();
     const savedUser = localStorage.getItem('ambica_user');
+    const sessionVerifiedCookie = getCookie('ambica_session_verified') === '1';
 
-    // Verify cached token cleanly against backend /auth/me before elevating client state
+    // Hydrate immediately from verified cookie within 5-min window; otherwise revalidate /auth/me once
     if (savedToken && savedUser) {
       try {
         const parsed = JSON.parse(savedUser) as UserProfile;
         if (parsed?.email) {
           hydratedEmail = parsed.email.toLowerCase().trim();
           setToken(savedToken);
-          apiRequest<{ user: UserProfile }>('/auth/me')
-            .then((res) => {
-              if (res.user) {
-                setUser(res.user);
-                localStorage.setItem('ambica_user', JSON.stringify(res.user));
-              } else {
-                clearSession(true);
-              }
-            })
-            .catch(async (err) => {
-              if (err instanceof ApiError && err.status === 403 && err.data?.approvalRequired) {
-                if (auth.currentUser && auth.currentUser.email) {
-                  const idToken = await auth.currentUser.getIdToken(true);
-                  await establishVerifiedSession(idToken, auth.currentUser.email);
+          setCookie('ambica_token', savedToken, 7 * 24 * 60 * 60);
+
+          if (sessionVerifiedCookie) {
+            setUser(parsed);
+            setIsLoading(false);
+          } else {
+            apiRequest<{ user: UserProfile }>('/auth/me', { cache: 'no-store' })
+              .then((res) => {
+                if (res.user) {
+                  setUser(res.user);
+                  localStorage.setItem('ambica_user', JSON.stringify(res.user));
+                  setCookie('ambica_session_verified', '1', 300);
                 } else {
                   clearSession(true);
                 }
-              } else {
-                clearSession(true);
-              }
-            })
-            .finally(() => {
-              setIsLoading(false);
-            });
+              })
+              .catch(async (err) => {
+                if (err instanceof ApiError && err.status === 403 && err.data?.approvalRequired) {
+                  if (auth.currentUser && auth.currentUser.email) {
+                    const idToken = await auth.currentUser.getIdToken(true);
+                    await establishVerifiedSession(idToken, auth.currentUser.email);
+                  } else {
+                    clearSession(true);
+                  }
+                } else {
+                  clearSession(true);
+                }
+              })
+              .finally(() => {
+                setIsLoading(false);
+              });
+          }
         } else {
           clearSession(true);
         }
