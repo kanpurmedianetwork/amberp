@@ -214,7 +214,7 @@ export const config = {
 
   logoPath: path.resolve(__dirname, '../../assets/logo.png'),
 
-  corsOrigin: process.env.CORS_ORIGIN || 'http://localhost:3000,https://frontend-indol-five-32.vercel.app',
+  corsOrigin: process.env.CORS_ORIGIN || 'http://localhost:3000,https://frontend-indol-five-32.vercel.app,https://erp.ambicaengineers.in',
   authorizedUsers: parsedUsers,
   companies: companyProfiles,
 
