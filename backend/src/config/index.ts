@@ -211,6 +211,7 @@ export const config = {
   r2SecretAccessKey: process.env.R2_SECRET_ACCESS_KEY || '',
   r2BucketName: process.env.R2_BUCKET_NAME || 'ambica-erp-docs',
   r2PublicUrl: process.env.R2_PUBLIC_URL || '',
+  r2Endpoint: process.env.R2_ENDPOINT || '',
 
   logoPath: path.resolve(__dirname, '../../assets/logo.png'),
 

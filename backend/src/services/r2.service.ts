@@ -5,9 +5,27 @@ import { config } from '../config';
 export class R2Service {
   private static client: S3Client | null = null;
   private static isInitialized = false;
+  private static activeEndpoint = '';
 
   public static isConfigured(): boolean {
     return Boolean(config.r2AccountId && config.r2AccessKeyId && config.r2SecretAccessKey);
+  }
+
+  private static resolveEndpoint(): string {
+    const explicit = (config.r2Endpoint || '').trim().replace(/\/+$/, '');
+    if (explicit) return explicit;
+    return `https://${config.r2AccountId}.r2.cloudflarestorage.com`;
+  }
+
+  private static buildClient(endpoint: string): S3Client {
+    return new S3Client({
+      region: 'auto',
+      endpoint,
+      credentials: {
+        accessKeyId: config.r2AccessKeyId,
+        secretAccessKey: config.r2SecretAccessKey,
+      },
+    });
   }
 
   private static getClient(): S3Client | null {
@@ -15,15 +33,9 @@ export class R2Service {
 
     if (this.isConfigured()) {
       try {
-        this.client = new S3Client({
-          region: 'auto',
-          endpoint: `https://${config.r2AccountId}.r2.cloudflarestorage.com`,
-          credentials: {
-            accessKeyId: config.r2AccessKeyId,
-            secretAccessKey: config.r2SecretAccessKey,
-          },
-        });
-        console.log(`[R2 Storage] Connected to Cloudflare R2 (Bucket: ${config.r2BucketName})`);
+        this.activeEndpoint = this.resolveEndpoint();
+        this.client = this.buildClient(this.activeEndpoint);
+        console.log(`[R2 Storage] Connected to Cloudflare R2 (Bucket: ${config.r2BucketName}, Endpoint: ${this.activeEndpoint})`);
       } catch (err: any) {
         console.warn('[R2 Storage] Failed to initialize Cloudflare R2:', err.message);
       }
@@ -40,37 +52,56 @@ export class R2Service {
     destinationKey: string,
     contentType: string = 'application/pdf'
   ): Promise<string | null> {
-    const s3 = this.getClient();
+    let s3 = this.getClient();
     if (!s3 || !config.r2BucketName) {
       return null;
     }
 
-    try {
-      if (!fs.existsSync(localFilePath)) {
-        console.warn(`[R2 Storage] File not found at path: ${localFilePath}`);
-        return null;
-      }
-
-      const fileBuffer = fs.readFileSync(localFilePath);
-      const command = new PutObjectCommand({
-        Bucket: config.r2BucketName,
-        Key: destinationKey,
-        Body: fileBuffer,
-        ContentType: contentType,
-      });
-
-      await s3.send(command);
-      console.log(`[R2 Storage] Successfully uploaded ${destinationKey} to Cloudflare R2 bucket: ${config.r2BucketName}`);
-
-      if (config.r2PublicUrl) {
-        const cleanBase = config.r2PublicUrl.replace(/\/+$/, '');
-        return `${cleanBase}/${destinationKey}`;
-      }
-
-      return `https://${config.r2BucketName}.${config.r2AccountId}.r2.cloudflarestorage.com/${destinationKey}`;
-    } catch (err: any) {
-      console.warn(`[R2 Storage] Error uploading ${destinationKey} to Cloudflare R2:`, err.message);
+    if (!fs.existsSync(localFilePath)) {
+      console.warn(`[R2 Storage] File not found at path: ${localFilePath}`);
       return null;
     }
+
+    const fileBuffer = fs.readFileSync(localFilePath);
+    const command = new PutObjectCommand({
+      Bucket: config.r2BucketName,
+      Key: destinationKey,
+      Body: fileBuffer,
+      ContentType: contentType,
+    });
+
+    try {
+      await s3.send(command);
+    } catch (err: any) {
+      // Auto-retry EU jurisdiction endpoint if default endpoint was used for an EU-pinned bucket
+      const isNoSuchBucket =
+        err?.name === 'NoSuchBucket' ||
+        err?.Code === 'NoSuchBucket' ||
+        /NoSuchBucket/i.test(String(err?.message || ''));
+      const euEndpoint = `https://${config.r2AccountId}.eu.r2.cloudflarestorage.com`;
+      if (isNoSuchBucket && !config.r2Endpoint && this.activeEndpoint !== euEndpoint) {
+        try {
+          this.activeEndpoint = euEndpoint;
+          this.client = this.buildClient(euEndpoint);
+          s3 = this.client;
+          await s3.send(command);
+        } catch (retryErr: any) {
+          console.warn(`[R2 Storage] Error uploading ${destinationKey} to Cloudflare R2 (EU):`, retryErr.message);
+          return null;
+        }
+      } else {
+        console.warn(`[R2 Storage] Error uploading ${destinationKey} to Cloudflare R2:`, err.message);
+        return null;
+      }
+    }
+
+    console.log(`[R2 Storage] Successfully uploaded ${destinationKey} to Cloudflare R2 bucket: ${config.r2BucketName}`);
+
+    if (config.r2PublicUrl) {
+      const cleanBase = config.r2PublicUrl.replace(/\/+$/, '');
+      return `${cleanBase}/${destinationKey}`;
+    }
+
+    return `https://${config.r2BucketName}.${config.r2AccountId}.r2.cloudflarestorage.com/${destinationKey}`;
   }
 }
