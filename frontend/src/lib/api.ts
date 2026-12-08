@@ -211,6 +211,14 @@ export async function fetchAuthenticatedDocumentBlobUrl(rawUrl: string): Promise
  * Opens an authenticated document in a new tab using a Bearer-fetched Blob URL.
  */
 export async function openAuthenticatedDocument(rawUrl: string): Promise<void> {
+  const isExternalUrl = /^https?:\/\//i.test(rawUrl) && !rawUrl.startsWith(API_BASE);
+  if (isExternalUrl) {
+    if (typeof window !== 'undefined') {
+      window.open(rawUrl, '_blank', 'noopener,noreferrer');
+    }
+    return;
+  }
+
   const previewTab = typeof window !== 'undefined' ? window.open('', '_blank') : null;
   try {
     const blobUrl = await fetchAuthenticatedDocumentBlobUrl(rawUrl);

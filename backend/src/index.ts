@@ -66,8 +66,8 @@ app.use(
     credentials: true,
   })
 );
-app.use(express.json({ limit: '2mb' }));
-app.use(express.urlencoded({ extended: true, limit: '2mb' }));
+app.use(express.json({ limit: '10mb' }));
+app.use(express.urlencoded({ extended: true, limit: '10mb' }));
 
 // Minimal unauthenticated liveness probes (no internal endpoint enumeration)
 app.get('/', (_req, res) => {

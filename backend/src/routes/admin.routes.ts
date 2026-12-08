@@ -9,6 +9,7 @@ import { DatabaseService } from '../services/database.service';
 import { AuditService } from '../services/audit.service';
 import { IpApprovalService } from '../services/ip-approval.service';
 import { UserAccessService } from '../services/user-access.service';
+import { R2Service } from '../services/r2.service';
 import { CompanyEntity } from '../types';
 
 export const adminRouter = Router();
@@ -380,5 +381,49 @@ adminRouter.put('/users/access', async (req: AuthenticatedRequest, res: Response
     });
   } catch (err: any) {
     res.status(400).json({ error: err.message || 'Failed to update user access level.' });
+  }
+});
+
+// ==========================================
+// 7. CLOUDFLARE R2 DOCUMENT UPLOAD (ADMIN ONLY)
+// ==========================================
+adminRouter.post('/r2/upload-document', async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    if (!R2Service.isConfigured()) {
+      return res.status(503).json({ error: 'Cloudflare R2 storage is not configured.' });
+    }
+    const { key, base64, contentType } = req.body || {};
+    const cleanKey = String(key || '').trim().replace(/^\/+/, '');
+    if (
+      !cleanKey ||
+      cleanKey.includes('..') ||
+      !/^(ambica_engineers|ambica_panels)\/(quotations|pi)\/[A-Za-z0-9_ .-]+\/[^/\\?#]+\.(pdf|html)$/i.test(
+        cleanKey
+      )
+    ) {
+      return res.status(400).json({ error: 'Invalid R2 destination key.' });
+    }
+    if (!base64 || typeof base64 !== 'string') {
+      return res.status(400).json({ error: 'Document base64 payload is required.' });
+    }
+
+    const buffer = Buffer.from(base64, 'base64');
+    if (buffer.length === 0 || buffer.length > 8 * 1024 * 1024) {
+      return res.status(400).json({ error: 'Document size must be between 1 byte and 8 MB.' });
+    }
+
+    const mime =
+      contentType === 'text/html' || contentType === 'text/html; charset=utf-8'
+        ? 'text/html; charset=utf-8'
+        : 'application/pdf';
+
+    const url = await R2Service.uploadBuffer(buffer, cleanKey, mime);
+    if (!url) {
+      return res.status(502).json({ error: 'Failed to upload document to Cloudflare R2.' });
+    }
+
+    res.json({ ok: true, key: cleanKey, url });
+  } catch (err: any) {
+    res.status(500).json({ error: err.message || 'R2 upload failed.' });
   }
 });

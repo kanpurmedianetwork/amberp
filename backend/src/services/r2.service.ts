@@ -47,22 +47,16 @@ export class R2Service {
     return this.client;
   }
 
-  public static async uploadFile(
-    localFilePath: string,
+  public static async uploadBuffer(
+    fileBuffer: Buffer,
     destinationKey: string,
     contentType: string = 'application/pdf'
   ): Promise<string | null> {
     let s3 = this.getClient();
-    if (!s3 || !config.r2BucketName) {
+    if (!s3 || !config.r2BucketName || !fileBuffer || fileBuffer.length === 0) {
       return null;
     }
 
-    if (!fs.existsSync(localFilePath)) {
-      console.warn(`[R2 Storage] File not found at path: ${localFilePath}`);
-      return null;
-    }
-
-    const fileBuffer = fs.readFileSync(localFilePath);
     const command = new PutObjectCommand({
       Bucket: config.r2BucketName,
       Key: destinationKey,
@@ -73,7 +67,6 @@ export class R2Service {
     try {
       await s3.send(command);
     } catch (err: any) {
-      // Auto-retry EU jurisdiction endpoint if default endpoint was used for an EU-pinned bucket
       const isNoSuchBucket =
         err?.name === 'NoSuchBucket' ||
         err?.Code === 'NoSuchBucket' ||
@@ -103,5 +96,18 @@ export class R2Service {
     }
 
     return `https://${config.r2BucketName}.${config.r2AccountId}.r2.cloudflarestorage.com/${destinationKey}`;
+  }
+
+  public static async uploadFile(
+    localFilePath: string,
+    destinationKey: string,
+    contentType: string = 'application/pdf'
+  ): Promise<string | null> {
+    if (!fs.existsSync(localFilePath)) {
+      console.warn(`[R2 Storage] File not found at path: ${localFilePath}`);
+      return null;
+    }
+    const fileBuffer = fs.readFileSync(localFilePath);
+    return this.uploadBuffer(fileBuffer, destinationKey, contentType);
   }
 }

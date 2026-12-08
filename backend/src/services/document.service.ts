@@ -21,6 +21,55 @@ export class DocumentService {
     return '';
   }
 
+  private static async uploadDocumentToR2AndCleanup(opts: {
+    company: CompanyEntity;
+    folder: 'quotations' | 'pi';
+    safeDocName: string;
+    pdfFileName: string;
+    htmlFileName: string;
+    docDir: string;
+    pdfPath: string;
+    htmlContent: string;
+    fallbackUrl: string;
+  }): Promise<{ pdfUrl: string; storageKey: string }> {
+    let pdfUrl = opts.fallbackUrl;
+    let storageKey = '';
+
+    if (R2Service.isConfigured()) {
+      if (fs.existsSync(opts.pdfPath)) {
+        const r2PdfKey = `${opts.company.toLowerCase()}/${opts.folder}/${opts.safeDocName}/${opts.pdfFileName}`;
+        const r2PdfUrl = await R2Service.uploadFile(opts.pdfPath, r2PdfKey, 'application/pdf');
+        if (r2PdfUrl) {
+          pdfUrl = r2PdfUrl;
+          storageKey = r2PdfKey;
+        }
+      } else {
+        const r2HtmlKey = `${opts.company.toLowerCase()}/${opts.folder}/${opts.safeDocName}/${opts.htmlFileName}`;
+        const r2HtmlUrl = await R2Service.uploadBuffer(
+          Buffer.from(opts.htmlContent, 'utf-8'),
+          r2HtmlKey,
+          'text/html; charset=utf-8'
+        );
+        if (r2HtmlUrl) {
+          pdfUrl = r2HtmlUrl;
+          storageKey = r2HtmlKey;
+        }
+      }
+
+      if (storageKey) {
+        try {
+          fs.rmSync(opts.docDir, { recursive: true, force: true });
+        } catch {}
+      }
+    }
+
+    return { pdfUrl, storageKey };
+  }
+
+  public static getLogoBase64ForRender(): string {
+    return this.getLogoBase64();
+  }
+
   public static numberToIndianWords(num: number): string {
     const a = [
       '', 'ONE', 'TWO', 'THREE', 'FOUR', 'FIVE', 'SIX', 'SEVEN', 'EIGHT', 'NINE',
@@ -363,19 +412,21 @@ export class DocumentService {
       console.warn('[DocumentService] PDF generation notice (serverless fallback to HTML):', pdfErr.message);
     }
 
-    // 2. Upload PDF to Cloudflare R2 if configured (or fallback to dynamic view endpoint)
+    // 2. Upload to Cloudflare R2 (PDF if rendered, else HTML) and purge temp files immediately
     const dynamicViewUrl = `/api/documents/view?type=quotation&id=${encodeURIComponent(docNo)}`;
-    let pdfUrl = dynamicViewUrl;
-    let fileId = '';
-
-    if (R2Service.isConfigured() && fs.existsSync(pdfPath)) {
-      const r2PdfKey = `${company.toLowerCase()}/quotations/${safeDocName}/${pdfFileName}`;
-      const r2PdfUrl = await R2Service.uploadFile(pdfPath, r2PdfKey, 'application/pdf');
-      if (r2PdfUrl) {
-        pdfUrl = r2PdfUrl;
-        fileId = r2PdfKey;
-      }
-    }
+    const uploaded = await this.uploadDocumentToR2AndCleanup({
+      company,
+      folder: 'quotations',
+      safeDocName,
+      pdfFileName,
+      htmlFileName,
+      docDir,
+      pdfPath,
+      htmlContent,
+      fallbackUrl: dynamicViewUrl,
+    });
+    const pdfUrl = uploaded.pdfUrl;
+    const fileId = uploaded.storageKey;
 
     // 3. Persist Quotation & Document Log in company Firestore DB
     const qtnRecord: Quotation = {
@@ -503,19 +554,21 @@ export class DocumentService {
       console.warn('[DocumentService] PDF generation notice (serverless fallback to HTML):', pdfErr.message);
     }
 
-    // 2. Upload PDF to Cloudflare R2 if configured (or fallback to dynamic view endpoint)
+    // 2. Upload to Cloudflare R2 (PDF if rendered, else HTML) and purge temp files immediately
     const dynamicViewUrl = `/api/documents/view?type=pi&id=${encodeURIComponent(docNo)}`;
-    let pdfUrl = dynamicViewUrl;
-    let fileId = '';
-
-    if (R2Service.isConfigured() && fs.existsSync(pdfPath)) {
-      const r2PdfKey = `${company.toLowerCase()}/pi/${safeDocName}/${pdfFileName}`;
-      const r2PdfUrl = await R2Service.uploadFile(pdfPath, r2PdfKey, 'application/pdf');
-      if (r2PdfUrl) {
-        pdfUrl = r2PdfUrl;
-        fileId = r2PdfKey;
-      }
-    }
+    const uploaded = await this.uploadDocumentToR2AndCleanup({
+      company,
+      folder: 'pi',
+      safeDocName,
+      pdfFileName,
+      htmlFileName,
+      docDir,
+      pdfPath,
+      htmlContent,
+      fallbackUrl: dynamicViewUrl,
+    });
+    const pdfUrl = uploaded.pdfUrl;
+    const fileId = uploaded.storageKey;
 
     // 3. Persist PI & Document Log in company Firestore DB
     const piRecord: ProformaInvoice = {
