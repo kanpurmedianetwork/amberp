@@ -20,6 +20,14 @@ const jetbrainsMono = JetBrains_Mono({
 export const metadata: Metadata = {
   title: 'Ambica ERP — Operations, Sales & Document Portal',
   description: 'Sales, Enquiries, Quotations, Orders & Proforma Invoices for Ambica Group',
+  icons: {
+    icon: [
+      { url: '/favicon.gif', type: 'image/gif' },
+      { url: '/favicon.png', type: 'image/png' },
+    ],
+    shortcut: '/favicon.png',
+    apple: '/favicon.png',
+  },
 };
 
 export default function RootLayout({

@@ -58,8 +58,12 @@ export function LoginPage() {
       <div className="hidden lg:flex lg:col-span-5 bg-[#111318] text-slate-300 flex-col justify-between p-12 border-r border-slate-800">
         <div>
           <div className="flex items-center gap-3">
-            <div className="w-9 h-9 rounded-lg bg-orange-600 text-white font-bold text-sm flex items-center justify-center tracking-tight">
-              AE
+            <div className="w-10 h-10 rounded-lg bg-white p-1 flex items-center justify-center shadow-xs flex-shrink-0">
+              <img
+                src="/favicon.gif"
+                alt="Ambica Engineers"
+                className="w-full h-full object-contain"
+              />
             </div>
             <div>
               <div className="text-sm font-semibold text-white tracking-tight">Ambica Group</div>
@@ -89,8 +93,12 @@ export function LoginPage() {
         <div className="w-full max-w-[400px]">
           {/* Mobile Brand Mark */}
           <div className="flex items-center gap-2.5 mb-8 lg:hidden">
-            <div className="w-8 h-8 rounded-lg bg-orange-600 text-white font-bold text-xs flex items-center justify-center">
-              AE
+            <div className="w-9 h-9 rounded-lg bg-white border border-slate-200/80 p-1 flex items-center justify-center shadow-xs flex-shrink-0">
+              <img
+                src="/favicon.gif"
+                alt="Ambica Engineers"
+                className="w-full h-full object-contain"
+              />
             </div>
             <div>
               <div className="text-sm font-semibold text-slate-900">Ambica Group ERP</div>

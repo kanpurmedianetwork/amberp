@@ -122,13 +122,19 @@ export function Sidebar() {
         {/* Brand Header */}
         <div className="h-14 px-4 border-b border-white/[0.08] flex items-center justify-between gap-2">
           <div className="flex items-center gap-2.5 min-w-0">
-            <div
-              className={`w-7 h-7 rounded-md flex items-center justify-center font-bold text-white text-xs tracking-tight flex-shrink-0 transition-colors ${
-                isPanels ? 'bg-indigo-600' : 'bg-orange-600'
-              }`}
-            >
-              {companyProfile.monogram}
-            </div>
+            {isPanels ? (
+              <div className="w-7 h-7 rounded-md flex items-center justify-center font-bold text-white text-xs tracking-tight flex-shrink-0 transition-colors bg-indigo-600">
+                {companyProfile.monogram}
+              </div>
+            ) : (
+              <div className="w-7 h-7 rounded-md bg-white p-0.5 flex items-center justify-center flex-shrink-0 shadow-xs">
+                <img
+                  src="/favicon.gif"
+                  alt="Ambica Engineers"
+                  className="w-full h-full object-contain"
+                />
+              </div>
+            )}
             <div className="min-w-0">
               <div className="font-semibold text-white text-[13px] tracking-tight leading-tight truncate">
                 {companyProfile.shortName}
@@ -156,13 +162,18 @@ export function Sidebar() {
               <button
                 type="button"
                 onClick={() => setActiveCompany('AMBICA_ENGINEERS')}
-                className={`py-1.5 px-2 rounded-md text-center font-medium transition-all ${
+                className={`py-1.5 px-2 rounded-md text-center font-medium transition-all inline-flex items-center justify-center gap-1.5 ${
                   !isPanels
                     ? 'bg-orange-600 text-white shadow-xs'
                     : 'text-slate-400 hover:text-white hover:bg-white/[0.04]'
                 }`}
               >
-                Engineers
+                <img
+                  src="/favicon.gif"
+                  alt=""
+                  className="w-3.5 h-3.5 rounded-[3px] bg-white p-[1px] object-contain flex-shrink-0"
+                />
+                <span>Engineers</span>
               </button>
               <button
                 type="button"
@@ -180,7 +191,11 @@ export function Sidebar() {
         ) : (
           <div className="px-3 pt-3 pb-1">
             <div className="px-2.5 py-1.5 rounded-lg bg-white/[0.04] border border-white/[0.06] flex items-center gap-2 text-[11px] text-slate-300 font-medium">
-              <Building2 className="w-3.5 h-3.5 text-orange-500 flex-shrink-0" />
+              <img
+                src="/favicon.gif"
+                alt=""
+                className="w-4 h-4 rounded-[3px] bg-white p-[1px] object-contain flex-shrink-0"
+              />
               <span className="truncate">Ambica Engineers</span>
             </div>
           </div>

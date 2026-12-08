@@ -3,12 +3,17 @@
 import React, { useEffect } from 'react';
 import { useAuth } from '../../lib/auth-context';
 import { MobileMenuProvider } from '../../lib/mobile-menu-context';
+import { initAnimatedFavicon } from '../../lib/animatedFavicon';
 import { Sidebar } from './Sidebar';
 import { LoginPage } from '../auth/LoginPage';
 import { Loader2, ShieldAlert, Clock, XCircle, RefreshCw, LogOut } from 'lucide-react';
 
 export function AppShell({ children }: { children: React.ReactNode }) {
   const { user, isLoading, pendingApproval, checkingApproval, recheckIpApproval, logout } = useAuth();
+
+  useEffect(() => {
+    return initAnimatedFavicon('/favicon.gif');
+  }, []);
 
   // Automatically poll every 5 seconds while waiting for Admin approval
   useEffect(() => {
@@ -22,8 +27,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   if (isLoading) {
     return (
       <div className="min-h-screen bg-[#F8F9FB] flex flex-col items-center justify-center p-4">
-        <div className="w-10 h-10 rounded-lg bg-slate-900 flex items-center justify-center font-bold text-white text-sm tracking-tight mb-3">
-          AE
+        <div className="w-12 h-12 rounded-xl bg-white border border-slate-200/80 shadow-xs flex items-center justify-center p-1.5 mb-3">
+          <img
+            src="/favicon.gif"
+            alt="Ambica Engineers"
+            className="w-full h-full object-contain"
+          />
         </div>
         <div className="flex items-center gap-2 text-slate-500 text-xs font-medium">
           <Loader2 className="w-3.5 h-3.5 text-slate-600 animate-spin" />
