@@ -119,31 +119,31 @@ export function Sidebar() {
         }`}
       >
         {/* Brand Header */}
-        <div className="h-14 px-4 border-b border-white/[0.08] flex items-center justify-between gap-2">
+        <div className="min-h-14 py-2.5 px-3.5 border-b border-white/[0.08] flex items-center justify-between gap-2">
           <div className="flex items-center gap-2.5 min-w-0">
             {isPanels ? (
-              <div className="w-7 h-7 rounded-md bg-black border border-white/15 overflow-hidden p-0.5 flex items-center justify-center flex-shrink-0 shadow-xs">
+              <div className="w-8 h-8 rounded-md bg-black border border-white/15 overflow-hidden p-0.5 flex items-center justify-center flex-shrink-0 shadow-xs">
                 <img
                   src="/panels-logo.png"
-                  alt="Ambica Panels"
+                  alt={companyProfile.fullName}
                   className="w-full h-full object-contain"
                 />
               </div>
             ) : (
-              <div className="w-7 h-7 rounded-md bg-white p-0.5 flex items-center justify-center flex-shrink-0 shadow-xs">
+              <div className="w-8 h-8 rounded-md bg-white p-0.5 flex items-center justify-center flex-shrink-0 shadow-xs">
                 <img
                   src="/favicon.gif"
-                  alt="Ambica Engineers"
+                  alt={companyProfile.fullName}
                   className="w-full h-full object-contain"
                 />
               </div>
             )}
             <div className="min-w-0">
-              <div className="font-semibold text-white text-[13px] tracking-tight leading-tight truncate">
-                {companyProfile.shortName}
-              </div>
-              <div className="text-[10px] text-slate-400 truncate">
-                {isPanels ? 'Panels Division' : 'Engineers Division'}
+              <div
+                className="font-semibold text-white text-[11px] tracking-tight leading-snug break-words"
+                title={companyProfile.fullName}
+              >
+                {companyProfile.fullName}
               </div>
             </div>
           </div>
@@ -198,13 +198,13 @@ export function Sidebar() {
           </div>
         ) : (
           <div className="px-3 pt-3 pb-1">
-            <div className="px-2.5 py-1.5 rounded-lg bg-white/[0.04] border border-white/[0.06] flex items-center gap-2 text-[11px] text-slate-300 font-medium">
+            <div className="px-2.5 py-1.5 rounded-lg bg-white/[0.04] border border-white/[0.06] flex items-center gap-2 text-[10.5px] leading-tight text-slate-300 font-medium">
               <img
                 src="/favicon.gif"
                 alt=""
                 className="w-4 h-4 rounded-[3px] bg-white p-[1px] object-contain flex-shrink-0"
               />
-              <span className="truncate">Ambica Engineers</span>
+              <span>{companyProfile.fullName}</span>
             </div>
           </div>
         )}
