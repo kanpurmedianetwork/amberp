@@ -15,7 +15,6 @@ import {
   Settings,
   LogOut,
   ShieldCheck,
-  Building2,
   X,
 } from 'lucide-react';
 import { useAuth } from '../../lib/auth-context';
@@ -47,8 +46,8 @@ const navSections: NavSection[] = [
     items: [
       { name: 'Enquiries', href: '/enquiries', icon: FileQuestion },
       { name: 'Quotations', href: '/quotations', icon: FileText },
-      { name: 'Sales Orders', href: '/orders', icon: ShoppingCart },
       { name: 'Proforma Invoices', href: '/pi', icon: Receipt },
+      { name: 'Purchase Orders', href: '/orders', icon: ShoppingCart },
     ],
   },
   {
@@ -123,8 +122,12 @@ export function Sidebar() {
         <div className="h-14 px-4 border-b border-white/[0.08] flex items-center justify-between gap-2">
           <div className="flex items-center gap-2.5 min-w-0">
             {isPanels ? (
-              <div className="w-7 h-7 rounded-md flex items-center justify-center font-bold text-white text-xs tracking-tight flex-shrink-0 transition-colors bg-indigo-600">
-                {companyProfile.monogram}
+              <div className="w-7 h-7 rounded-md bg-black border border-white/15 overflow-hidden p-0.5 flex items-center justify-center flex-shrink-0 shadow-xs">
+                <img
+                  src="/panels-logo.png"
+                  alt="Ambica Panels"
+                  className="w-full h-full object-contain"
+                />
               </div>
             ) : (
               <div className="w-7 h-7 rounded-md bg-white p-0.5 flex items-center justify-center flex-shrink-0 shadow-xs">
@@ -178,13 +181,18 @@ export function Sidebar() {
               <button
                 type="button"
                 onClick={() => setActiveCompany('AMBICA_PANELS')}
-                className={`py-1.5 px-2 rounded-md text-center font-medium transition-all ${
+                className={`py-1.5 px-2 rounded-md text-center font-medium transition-all inline-flex items-center justify-center gap-1.5 ${
                   isPanels
                     ? 'bg-indigo-600 text-white shadow-xs'
                     : 'text-slate-400 hover:text-white hover:bg-white/[0.04]'
                 }`}
               >
-                Panels
+                <img
+                  src="/panels-logo.png"
+                  alt=""
+                  className="w-3.5 h-3.5 rounded-[3px] bg-black object-contain flex-shrink-0"
+                />
+                <span>Panels</span>
               </button>
             </div>
           </div>
