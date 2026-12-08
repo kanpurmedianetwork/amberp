@@ -12,6 +12,7 @@ import {
   DocumentVersionSnapshot,
   CompanyEntity,
   UserProfile,
+  DispatchStage,
 } from '../types';
 import { SequenceService } from './sequence.service';
 import { FirestoreService } from './firestore.service';
@@ -598,8 +599,45 @@ export class DatabaseService {
   }
 
   // ==========================================
-  // ORDERS
+  // ORDERS & DISPATCH TRACKING
   // ==========================================
+  private static readonly VALID_DISPATCH_STAGES: DispatchStage[] = [
+    'PENDING',
+    'READY_TO_DISPATCH',
+    'DISPATCHED',
+    'IN_TRANSIT',
+    'DELIVERED',
+  ];
+
+  private static deriveDispatchStatus(raw: any): DispatchStage {
+    const explicit = String(raw?.dispatchStatus || '').toUpperCase().trim() as DispatchStage;
+    if (this.VALID_DISPATCH_STAGES.includes(explicit)) {
+      return explicit;
+    }
+    const statusText = String(raw?.status || '').toLowerCase();
+    if (/deliv|closed|complete/.test(statusText)) return 'DELIVERED';
+    if (/transit/.test(statusText)) return 'IN_TRANSIT';
+    if (/dispatch/.test(statusText) || Boolean(String(raw?.docketNumber || '').trim())) return 'DISPATCHED';
+    if (/ready/.test(statusText)) return 'READY_TO_DISPATCH';
+    return 'PENDING';
+  }
+
+  private static mapDispatchStageToOrderStatus(stage: DispatchStage): string {
+    switch (stage) {
+      case 'READY_TO_DISPATCH':
+        return 'Ready to Dispatch';
+      case 'DISPATCHED':
+        return 'Dispatched';
+      case 'IN_TRANSIT':
+        return 'In Transit';
+      case 'DELIVERED':
+        return 'Delivered';
+      case 'PENDING':
+      default:
+        return 'Open';
+    }
+  }
+
   public static async getOrders(search?: string, company?: CompanyEntity | 'ALL'): Promise<Order[]> {
     const companies = this.getTargetCompanies(company);
     const s = (search || '').toLowerCase().trim();
@@ -618,6 +656,7 @@ export class DatabaseService {
           date: raw.date || new Date().toISOString().split('T')[0],
           customer: raw.customer,
           status: raw.status || 'Open',
+          dispatchStatus: this.deriveDispatchStatus(raw),
           items,
           allSummary: raw.allSummary || buildItemsSummary(items),
           company: comp,
@@ -627,7 +666,10 @@ export class DatabaseService {
           !s ||
           order.id.toLowerCase().includes(s) ||
           order.customer.toLowerCase().includes(s) ||
-          order.sourceEnquiryId.toLowerCase().includes(s)
+          order.sourceEnquiryId.toLowerCase().includes(s) ||
+          String(order.docketNumber || '').toLowerCase().includes(s) ||
+          String(order.transporterName || '').toLowerCase().includes(s) ||
+          String(order.modeOfDispatch || '').toLowerCase().includes(s)
         ) {
           orders.push(order);
         }
@@ -635,6 +677,122 @@ export class DatabaseService {
     }
 
     return orders.sort((a, b) => extractTrailingNumber(b.id) - extractTrailingNumber(a.id));
+  }
+
+  public static async updateOrderDispatch(
+    orderId: string,
+    payload: {
+      dispatchStatus: DispatchStage;
+      modeOfDispatch?: string;
+      transporterName?: string;
+      docketNumber?: string;
+      vehicleNumber?: string;
+      trackingUrl?: string;
+      dispatchDate?: string;
+      expectedDeliveryDate?: string;
+      deliveredDate?: string;
+      dispatchRemarks?: string;
+    },
+    company?: CompanyEntity,
+    updatedBy?: string
+  ): Promise<Order> {
+    const cleanOrderId = String(orderId || '').trim();
+    if (!cleanOrderId) {
+      throw new Error('Order ID is required.');
+    }
+
+    const targetCompany: CompanyEntity = company || resolveCompanyEntity(cleanOrderId);
+    const stage = String(payload.dispatchStatus || '').toUpperCase().trim() as DispatchStage;
+    if (!this.VALID_DISPATCH_STAGES.includes(stage)) {
+      throw new Error(`Invalid dispatch status "${payload.dispatchStatus}".`);
+    }
+
+    const cleanKey = cleanOrderId.replace(/[\/\\]/g, '_').trim();
+    let matchedKey = '';
+    let existingRaw: any = null;
+
+    const direct = await FirestoreService.getRecord(targetCompany, 'orders', cleanKey);
+    if (direct && direct.id) {
+      matchedKey = cleanKey;
+      existingRaw = direct;
+    } else {
+      const records = await FirestoreService.getRecords(targetCompany, 'orders');
+      for (const [docKey, raw] of Object.entries(records)) {
+        if (!raw) continue;
+        const idStr = String(raw.id || docKey).trim();
+        if (idStr.toLowerCase() === cleanOrderId.toLowerCase() || docKey.toLowerCase() === cleanKey.toLowerCase()) {
+          matchedKey = docKey;
+          existingRaw = raw;
+          break;
+        }
+      }
+    }
+
+    if (!matchedKey || !existingRaw) {
+      throw new Error(`Order "${cleanOrderId}" not found in ${targetCompany}.`);
+    }
+
+    const today = new Date().toISOString().split('T')[0];
+    const cleanUrl = String(payload.trackingUrl || '').trim();
+    if (cleanUrl && !/^https?:\/\//i.test(cleanUrl)) {
+      throw new Error('Tracking URL must start with http:// or https://');
+    }
+
+    const nextDispatchDate =
+      payload.dispatchDate !== undefined
+        ? String(payload.dispatchDate || '').trim()
+        : existingRaw.dispatchDate ||
+          (stage === 'DISPATCHED' || stage === 'IN_TRANSIT' || stage === 'DELIVERED' ? today : '');
+
+    const nextDeliveredDate =
+      payload.deliveredDate !== undefined
+        ? String(payload.deliveredDate || '').trim()
+        : existingRaw.deliveredDate || (stage === 'DELIVERED' ? today : '');
+
+    const updatedOrder: Order = {
+      ...existingRaw,
+      id: existingRaw.id,
+      orderId: existingRaw.orderId || existingRaw.id,
+      sourceEnquiryId: existingRaw.sourceEnquiryId || '',
+      date: existingRaw.date || today,
+      customer: existingRaw.customer,
+      items: Array.isArray(existingRaw.items) ? existingRaw.items : [],
+      dispatchStatus: stage,
+      status: this.mapDispatchStageToOrderStatus(stage),
+      modeOfDispatch:
+        payload.modeOfDispatch !== undefined
+          ? String(payload.modeOfDispatch || '').trim()
+          : existingRaw.modeOfDispatch || '',
+      transporterName:
+        payload.transporterName !== undefined
+          ? String(payload.transporterName || '').trim()
+          : existingRaw.transporterName || '',
+      docketNumber:
+        payload.docketNumber !== undefined
+          ? String(payload.docketNumber || '').trim()
+          : existingRaw.docketNumber || '',
+      vehicleNumber:
+        payload.vehicleNumber !== undefined
+          ? String(payload.vehicleNumber || '').trim()
+          : existingRaw.vehicleNumber || '',
+      trackingUrl: payload.trackingUrl !== undefined ? cleanUrl : existingRaw.trackingUrl || '',
+      dispatchDate: nextDispatchDate,
+      expectedDeliveryDate:
+        payload.expectedDeliveryDate !== undefined
+          ? String(payload.expectedDeliveryDate || '').trim()
+          : existingRaw.expectedDeliveryDate || '',
+      deliveredDate: nextDeliveredDate,
+      dispatchRemarks:
+        payload.dispatchRemarks !== undefined
+          ? String(payload.dispatchRemarks || '').trim()
+          : existingRaw.dispatchRemarks || '',
+      dispatchUpdatedBy: updatedBy || existingRaw.dispatchUpdatedBy || '',
+      dispatchUpdatedAt: new Date().toISOString(),
+      company: targetCompany,
+    };
+
+    await FirestoreService.syncRecord(targetCompany, 'orders', matchedKey, updatedOrder);
+    return updatedOrder;
   }
 
   public static async convertEnquiryToOrder(enquiryId: string, orderData?: any): Promise<Order> {
@@ -671,9 +829,11 @@ export class DatabaseService {
       state: enquiry.state || '',
       phone: enquiry.phone || '',
       email: enquiry.email || '',
-      status: 'Open',
+      status: String(orderData?.docketNumber || '').trim() ? 'Dispatched' : 'Open',
+      dispatchStatus: String(orderData?.docketNumber || '').trim() ? 'DISPATCHED' : 'PENDING',
       modeOfDispatch: orderData?.modeOfDispatch || '',
       docketNumber: orderData?.docketNumber || '',
+      dispatchDate: String(orderData?.docketNumber || '').trim() ? orderDate : '',
       reference: enquiry.reference || '',
       remarks: enquiry.remarks || '',
       items: enquiry.items,

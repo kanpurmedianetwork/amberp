@@ -107,6 +107,13 @@ export interface Enquiry {
   lastChangeNote?: string;
 }
 
+export type DispatchStage =
+  | 'PENDING'
+  | 'READY_TO_DISPATCH'
+  | 'DISPATCHED'
+  | 'IN_TRANSIT'
+  | 'DELIVERED';
+
 export interface Order {
   id: string; // Document ID / Order No, e.g. AE/26-27/O180 or AP/26-27/O101
   orderId?: string;
@@ -119,9 +126,19 @@ export interface Order {
   state?: string;
   phone?: string;
   email?: string;
-  status: string; // Open, Dispatched, Closed
+  status: string; // Open, Ready to Dispatch, Dispatched, In Transit, Delivered
+  dispatchStatus?: DispatchStage;
   modeOfDispatch?: string;
+  transporterName?: string;
   docketNumber?: string;
+  vehicleNumber?: string;
+  trackingUrl?: string;
+  dispatchDate?: string;
+  expectedDeliveryDate?: string;
+  deliveredDate?: string;
+  dispatchRemarks?: string;
+  dispatchUpdatedBy?: string;
+  dispatchUpdatedAt?: string;
   reference?: string;
   remarks?: string;
   items: DocumentItem[];

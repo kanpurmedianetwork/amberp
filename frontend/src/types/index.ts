@@ -107,6 +107,13 @@ export interface Enquiry {
   lastChangeNote?: string;
 }
 
+export type DispatchStage =
+  | 'PENDING'
+  | 'READY_TO_DISPATCH'
+  | 'DISPATCHED'
+  | 'IN_TRANSIT'
+  | 'DELIVERED';
+
 export interface Order {
   id: string;
   orderId?: string;
@@ -120,8 +127,18 @@ export interface Order {
   phone?: string;
   email?: string;
   status: string;
+  dispatchStatus?: DispatchStage;
   modeOfDispatch?: string;
+  transporterName?: string;
   docketNumber?: string;
+  vehicleNumber?: string;
+  trackingUrl?: string;
+  dispatchDate?: string;
+  expectedDeliveryDate?: string;
+  deliveredDate?: string;
+  dispatchRemarks?: string;
+  dispatchUpdatedBy?: string;
+  dispatchUpdatedAt?: string;
   reference?: string;
   remarks?: string;
   items: DocumentItem[];

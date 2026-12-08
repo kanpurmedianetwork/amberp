@@ -9,6 +9,7 @@ import {
   Package,
   FileQuestion,
   ShoppingCart,
+  Truck,
   FileText,
   Receipt,
   History,
@@ -48,6 +49,7 @@ const navSections: NavSection[] = [
       { name: 'Quotations', href: '/quotations', icon: FileText },
       { name: 'Proforma Invoices', href: '/pi', icon: Receipt },
       { name: 'Purchase Orders', href: '/orders', icon: ShoppingCart },
+      { name: 'Dispatch Flow', href: '/dispatch', icon: Truck },
     ],
   },
   {

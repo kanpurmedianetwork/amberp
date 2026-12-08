@@ -14,9 +14,11 @@ import {
   FileQuestion,
   Receipt,
   Hash,
+  ExternalLink,
 } from 'lucide-react';
 import { Order } from '../../types';
 import { useAuth } from '../../lib/auth-context';
+import { getDispatchStageMeta, getOrderDispatchStage } from '../../lib/dispatch';
 import { DocumentItemsSummaryTable } from './DocumentItemsSummaryTable';
 
 interface OrderModalProps {
@@ -29,11 +31,12 @@ interface OrderModalProps {
  * Full-detail inspection modal for a Sales Order record.
  */
 export function OrderModal({ isOpen, onClose, order }: OrderModalProps) {
-  const { canGeneratePI } = useAuth();
+  const { canGeneratePI, canConvertOrder } = useAuth();
 
   if (!isOpen || !order) return null;
 
   const isPanels = order.company === 'AMBICA_PANELS' || order.id.includes('AP/');
+  const dispatchMeta = getDispatchStageMeta(getOrderDispatchStage(order));
   const locationText =
     order.city && order.state
       ? `${order.city}, ${order.state}`
@@ -155,19 +158,47 @@ export function OrderModal({ isOpen, onClose, order }: OrderModalProps) {
                 </div>
                 <div>
                   <span className="text-[10px] text-slate-400 uppercase font-semibold block">Mode of Dispatch</span>
-                  <span className="font-semibold text-slate-800">{order.modeOfDispatch || '-'}</span>
+                  <span className="font-semibold text-slate-800">
+                    {order.modeOfDispatch || '-'}
+                    {order.transporterName ? ` (${order.transporterName})` : ''}
+                  </span>
                 </div>
                 <div>
                   <span className="text-[10px] text-slate-400 uppercase font-semibold block">Docket / LR No.</span>
-                  <span className="font-mono text-slate-800">{order.docketNumber || '-'}</span>
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <span className="font-mono text-slate-800">{order.docketNumber || '-'}</span>
+                    {order.trackingUrl && (
+                      <a
+                        href={order.trackingUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-0.5 text-[11px] text-blue-600 hover:underline font-medium"
+                      >
+                        <span>Track</span>
+                        <ExternalLink className="w-3 h-3" />
+                      </a>
+                    )}
+                  </div>
+                </div>
+                <div>
+                  <span className="text-[10px] text-slate-400 uppercase font-semibold block">Dispatch Stage</span>
+                  <span className={`inline-flex items-center px-2 py-0.5 rounded text-[10px] font-bold uppercase border mt-0.5 ${dispatchMeta.badgeClass}`}>
+                    {dispatchMeta.label}
+                  </span>
+                </div>
+                <div>
+                  <span className="text-[10px] text-slate-400 uppercase font-semibold block">Dispatch / Delivery Dates</span>
+                  <span className="font-mono text-slate-800 text-[11px]">
+                    {order.dispatchDate || '-'} {order.deliveredDate ? `→ Deliv ${order.deliveredDate}` : order.expectedDeliveryDate ? `→ ETA ${order.expectedDeliveryDate}` : ''}
+                  </span>
                 </div>
                 <div>
                   <span className="text-[10px] text-slate-400 uppercase font-semibold block">Assigned Executive</span>
                   <span className="text-slate-800 font-medium">{order.assignedPerson || '-'}</span>
                 </div>
                 <div>
-                  <span className="text-[10px] text-slate-400 uppercase font-semibold block">Reference</span>
-                  <span className="text-slate-800">{order.reference || '-'}</span>
+                  <span className="text-[10px] text-slate-400 uppercase font-semibold block">Vehicle / Reference</span>
+                  <span className="text-slate-800">{[order.vehicleNumber, order.reference].filter(Boolean).join(' • ') || '-'}</span>
                 </div>
               </div>
             </div>
@@ -204,6 +235,14 @@ export function OrderModal({ isOpen, onClose, order }: OrderModalProps) {
                   <span>Open Source Enquiry ({order.sourceEnquiryId})</span>
                 </Link>
               )}
+              <Link
+                href={`/dispatch?id=${encodeURIComponent(order.id)}`}
+                onClick={onClose}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-800 font-semibold transition-colors"
+              >
+                <Truck className="w-4 h-4 text-blue-600" />
+                <span>{canConvertOrder ? 'Update Dispatch Tracking' : 'View Dispatch Tracking'}</span>
+              </Link>
               {canGeneratePI && (
                 <Link
                   href={`/pi?order=${encodeURIComponent(order.id)}`}
