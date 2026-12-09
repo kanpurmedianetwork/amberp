@@ -6,6 +6,12 @@ export class R2Service {
   private static client: S3Client | null = null;
   private static isInitialized = false;
   private static activeEndpoint = '';
+  public static lastError = '';
+  private static lastError = '';
+
+  public static getLastError(): string {
+    return this.lastError;
+  }
 
   public static isConfigured(): boolean {
     return Boolean(config.r2AccountId && config.r2AccessKeyId && config.r2SecretAccessKey);
@@ -21,9 +27,12 @@ export class R2Service {
     return new S3Client({
       region: 'auto',
       endpoint,
+      forcePathStyle: true,
+      requestChecksumCalculation: 'WHEN_REQUIRED',
+      responseChecksumValidation: 'WHEN_REQUIRED',
       credentials: {
-        accessKeyId: config.r2AccessKeyId,
-        secretAccessKey: config.r2SecretAccessKey,
+        accessKeyId: config.r2AccessKeyId.trim(),
+        secretAccessKey: config.r2SecretAccessKey.trim(),
       },
     });
   }
@@ -65,6 +74,7 @@ export class R2Service {
     });
 
     try {
+      this.lastError = '';
       await s3.send(command);
     } catch (err: any) {
       const isNoSuchBucket =
@@ -79,10 +89,12 @@ export class R2Service {
           s3 = this.client;
           await s3.send(command);
         } catch (retryErr: any) {
+          this.lastError = `${retryErr?.name || 'Error'}: ${retryErr?.message || 'R2 EU upload failed'}`;
           console.warn(`[R2 Storage] Error uploading ${destinationKey} to Cloudflare R2 (EU):`, retryErr.message);
           return null;
         }
       } else {
+        this.lastError = `${err?.name || 'Error'}: ${err?.message || 'R2 upload failed'} (endpoint=${this.activeEndpoint}, bucket=${config.r2BucketName})`;
         console.warn(`[R2 Storage] Error uploading ${destinationKey} to Cloudflare R2:`, err.message);
         return null;
       }

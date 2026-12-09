@@ -419,7 +419,7 @@ adminRouter.post('/r2/upload-document', async (req: AuthenticatedRequest, res: R
 
     const url = await R2Service.uploadBuffer(buffer, cleanKey, mime);
     if (!url) {
-      return res.status(502).json({ error: 'Failed to upload document to Cloudflare R2.' });
+      return res.status(502).json({ error: R2Service.lastError || 'Failed to upload document to Cloudflare R2.' });
     }
 
     res.json({ ok: true, key: cleanKey, url });
