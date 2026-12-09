@@ -7,7 +7,6 @@ export class R2Service {
   private static isInitialized = false;
   private static activeEndpoint = '';
   public static lastError = '';
-  private static lastError = '';
 
   public static getLastError(): string {
     return this.lastError;
