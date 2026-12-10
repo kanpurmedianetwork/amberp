@@ -186,6 +186,24 @@ function normalizeDocumentApiUrl(rawUrl: string): string {
   return `${API_BASE}${relativePath}`;
 }
 
+function notifySessionExpired(endpoint: string, message?: string) {
+  if (typeof window === 'undefined') return;
+  const pathOnly = endpoint.split('?')[0].toLowerCase();
+  if (
+    pathOnly.startsWith('/auth/login') ||
+    pathOnly.startsWith('/auth/verify') ||
+    pathOnly.startsWith('/auth/forgot-password') ||
+    pathOnly.startsWith('/auth/recheck-approval')
+  ) {
+    return;
+  }
+  window.dispatchEvent(
+    new CustomEvent('ambica:session-expired', {
+      detail: { message: message || 'Session terminated after 180 seconds of inactivity. Please sign in again.' },
+    })
+  );
+}
+
 /**
  * Fetches an authenticated document using the Authorization Bearer header
  * (never exposing tokens in URL query strings) and returns a temporary Blob URL.
@@ -201,6 +219,10 @@ export async function fetchAuthenticatedDocumentBlobUrl(rawUrl: string): Promise
   const res = await fetch(fullUrl, { headers });
   if (!res.ok) {
     const errJson = await res.json().catch(() => ({}));
+    if (res.status === 401) {
+      deleteCookie('ambica_session_verified');
+      notifySessionExpired('/documents/view', errJson.error);
+    }
     throw new ApiError(errJson.error || res.statusText || 'Failed to load document.', res.status, errJson);
   }
   const blob = await res.blob();
@@ -277,6 +299,7 @@ export async function apiRequest<T = any>(
     if (!response.ok) {
       if (response.status === 401) {
         deleteCookie('ambica_session_verified');
+        notifySessionExpired(endpoint, data?.error);
       }
       throw new ApiError(data.error || response.statusText || 'Request failed', response.status, data);
     }

@@ -13,7 +13,7 @@ function formatCooldown(sec: number): string {
 }
 
 export function LoginPage() {
-  const { loginWithEmailPassword } = useAuth();
+  const { loginWithEmailPassword, sessionNotice } = useAuth();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
@@ -134,6 +134,13 @@ export function LoginPage() {
                 Use your authorized Ambica work email and password.
               </p>
             </div>
+
+            {sessionNotice && !error && (
+              <div className="mb-4 p-3 bg-amber-50 border border-amber-200 rounded-lg flex items-start gap-2 text-amber-900 text-xs">
+                <ShieldAlert className="w-4 h-4 text-amber-600 flex-shrink-0 mt-0.5" />
+                <span>{sessionNotice}</span>
+              </div>
+            )}
 
             {cooldownSec > 0 && (
               <div className="mb-4 p-3 bg-amber-50 border border-amber-200 rounded-lg flex items-start gap-2 text-amber-900 text-xs">

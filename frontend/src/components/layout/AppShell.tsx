@@ -9,7 +9,16 @@ import { LoginPage } from '../auth/LoginPage';
 import { Loader2, ShieldAlert, Clock, XCircle, RefreshCw, LogOut } from 'lucide-react';
 
 export function AppShell({ children }: { children: React.ReactNode }) {
-  const { user, isLoading, pendingApproval, checkingApproval, recheckIpApproval, logout } = useAuth();
+  const {
+    user,
+    isLoading,
+    pendingApproval,
+    checkingApproval,
+    inactivityWarningSec,
+    staySignedIn,
+    recheckIpApproval,
+    logout,
+  } = useAuth();
 
   useEffect(() => {
     return initAnimatedFavicon('/favicon.gif');
@@ -117,7 +126,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             </button>
             <button
               type="button"
-              onClick={logout}
+              onClick={() => logout()}
               className="h-9 flex items-center justify-center gap-2 px-4 bg-white hover:bg-slate-50 border border-slate-300 text-slate-700 font-medium rounded-lg text-xs transition-colors"
             >
               <LogOut className="w-3.5 h-3.5" />
@@ -138,6 +147,23 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       <div className="flex min-h-[100dvh] w-full max-w-full bg-[#F8F9FB] overflow-x-clip">
         <Sidebar />
         <div className="flex-1 flex flex-col min-w-0 w-full">
+          {inactivityWarningSec !== null && (
+            <div className="bg-amber-600 text-white px-4 py-2 text-xs flex flex-wrap items-center justify-between gap-2 shadow-sm z-40">
+              <div className="flex items-center gap-2 font-medium">
+                <Clock className="w-3.5 h-3.5 flex-shrink-0" />
+                <span>
+                  Inactivity auto-lock in <b className="font-mono">{inactivityWarningSec}s</b> (180s idle limit).
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => staySignedIn()}
+                className="px-2.5 py-1 bg-white text-amber-800 hover:bg-amber-50 rounded font-semibold text-[11px] transition-colors"
+              >
+                Keep Session Active
+              </button>
+            </div>
+          )}
           {children}
         </div>
       </div>

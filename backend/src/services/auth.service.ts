@@ -1,9 +1,11 @@
+import crypto from 'crypto';
 import https from 'https';
 import { OAuth2Client } from 'google-auth-library';
 import jwt from 'jsonwebtoken';
 import { config } from '../config';
 import { UserProfile } from '../types';
 import { UserAccessService } from './user-access.service';
+import { FirestoreService } from './firestore.service';
 
 const oauthClient = new OAuth2Client(config.googleClientId);
 const FIREBASE_CERTS_URL =
@@ -89,6 +91,11 @@ async function verifyFirebaseIdToken(idToken: string): Promise<{ email: string; 
 }
 
 export class AuthService {
+  public static readonly SESSION_INACTIVITY_SECONDS = 180;
+  private static readonly REVOKED_DOC_ID = 'SECREVOKE-INDEX';
+  private static localRevokedJtis = new Map<string, number>();
+  private static revokedCacheLoadedAt = 0;
+
   /**
    * Resolves an email against the live employee directory + Firestore overrides and returns canonical UserProfile.
    */
@@ -114,7 +121,7 @@ export class AuthService {
   }
 
   /**
-   * Issues a short-lived signed ERP session JWT for a cryptographically verified profile.
+   * Issues a short-lived signed ERP session JWT (180s sliding inactivity window).
    */
   public static signSessionToken(profile: UserProfile): string {
     return jwt.sign(
@@ -125,8 +132,75 @@ export class AuthService {
         allowedCompanies: profile.allowedCompanies,
       },
       config.jwtSecret,
-      { algorithm: 'HS256', expiresIn: '7d' }
+      {
+        algorithm: 'HS256',
+        expiresIn: this.SESSION_INACTIVITY_SECONDS,
+        jwtid: crypto.randomUUID(),
+      }
     );
+  }
+
+  private static async isTokenRevoked(jti?: string): Promise<boolean> {
+    if (!jti) return false;
+    const now = Date.now();
+    const localExp = this.localRevokedJtis.get(jti);
+    if (localExp && localExp > now) return true;
+    if (localExp && localExp <= now) this.localRevokedJtis.delete(jti);
+
+    // Refresh shared revocation index at most once every 5s across active traffic
+    if (FirestoreService.isConfigured('AMBICA_ENGINEERS') && now - this.revokedCacheLoadedAt > 5000) {
+      this.revokedCacheLoadedAt = now;
+      try {
+        const rec = await FirestoreService.getRecord('AMBICA_ENGINEERS', 'docLogs', this.REVOKED_DOC_ID, true);
+        if (rec && rec.jtis && typeof rec.jtis === 'object') {
+          for (const [id, expMs] of Object.entries(rec.jtis)) {
+            const expNum = Number(expMs);
+            if (expNum > now) {
+              this.localRevokedJtis.set(id, expNum);
+            }
+          }
+        }
+      } catch {}
+    }
+
+    const refreshedExp = this.localRevokedJtis.get(jti);
+    return Boolean(refreshedExp && refreshedExp > now);
+  }
+
+  /**
+   * Immediately revokes an active session JWT on logout / inactivity termination.
+   */
+  public static async revokeSessionToken(token: string): Promise<void> {
+    if (!token || typeof token !== 'string') return;
+    try {
+      const decoded = jwt.verify(token, config.jwtSecret, {
+        algorithms: ['HS256'],
+      }) as jwt.JwtPayload;
+      const jti = decoded?.jti;
+      const expMs = decoded?.exp ? decoded.exp * 1000 : Date.now() + this.SESSION_INACTIVITY_SECONDS * 1000;
+      if (!jti || expMs <= Date.now()) return;
+
+      const now = Date.now();
+      this.localRevokedJtis.set(jti, expMs);
+      for (const [id, exp] of this.localRevokedJtis.entries()) {
+        if (exp <= now) this.localRevokedJtis.delete(id);
+      }
+
+      if (FirestoreService.isConfigured('AMBICA_ENGINEERS')) {
+        const jtisObj: Record<string, number> = {};
+        for (const [id, exp] of this.localRevokedJtis.entries()) {
+          if (exp > now) jtisObj[id] = exp;
+        }
+        await FirestoreService.syncRecord('AMBICA_ENGINEERS', 'docLogs', this.REVOKED_DOC_ID, {
+          id: this.REVOKED_DOC_ID,
+          auditType: 'SESSION_REVOCATION',
+          jtis: jtisObj,
+          updatedAt: new Date(now).toISOString(),
+        }).catch(() => {});
+      }
+    } catch {
+      // Already expired or invalid
+    }
   }
 
   /**
@@ -169,8 +243,8 @@ export class AuthService {
   }
 
   /**
-   * Cryptographically validates an application session JWT or Firebase ID token
-   * and re-hydrates role and company permissions from the live allowlist.
+   * Cryptographically validates an ERP 180s inactivity-scoped session JWT,
+   * checks server-side revocation, and re-hydrates role/company permissions.
    */
   public static async verifySessionToken(token: string): Promise<UserProfile> {
     if (!token || typeof token !== 'string') {
@@ -181,18 +255,18 @@ export class AuthService {
       const decoded = jwt.verify(token, config.jwtSecret, {
         algorithms: ['HS256'],
       }) as jwt.JwtPayload;
-      if (decoded && decoded.email && decoded.purpose !== 'ip_approval_recheck') {
-        return await this.resolveAuthorizedProfile(String(decoded.email));
+      if (!decoded || !decoded.email || decoded.purpose === 'ip_approval_recheck') {
+        throw new Error('Invalid authentication session.');
       }
-    } catch {
-      // Not an app-signed HS256 JWT; verify cryptographically as Firebase ID token below
-    }
-
-    try {
-      const claims = await verifyFirebaseIdToken(token);
-      return await this.resolveAuthorizedProfile(claims.email, claims.name, claims.picture);
-    } catch {
-      throw new Error('Invalid or expired authentication session.');
+      if (await this.isTokenRevoked(decoded.jti)) {
+        throw new Error('Session has been terminated. Please sign in again.');
+      }
+      return await this.resolveAuthorizedProfile(String(decoded.email));
+    } catch (err: any) {
+      if (err?.name === 'TokenExpiredError') {
+        throw new Error('Session terminated after 180 seconds of inactivity. Please sign in again.');
+      }
+      throw new Error(err?.message || 'Invalid or expired authentication session.');
     }
   }
 

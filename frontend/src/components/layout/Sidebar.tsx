@@ -284,7 +284,7 @@ export function Sidebar() {
           </div>
 
           <button
-            onClick={logout}
+            onClick={() => logout()}
             className="w-full flex items-center justify-center gap-2 py-1.5 px-3 hover:bg-white/[0.06] text-slate-400 hover:text-red-300 rounded-lg text-xs font-medium transition-colors"
           >
             <LogOut className="w-3.5 h-3.5" />

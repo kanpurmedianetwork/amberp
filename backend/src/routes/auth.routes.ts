@@ -99,7 +99,10 @@ authRouter.post('/login', authBurstLimiter, authRateLimiter, async (req: Request
     }
 
     await AuditService.recordLogin({ user: result.user, ip, userAgent, status: 'SUCCESS' });
-    return res.json(result);
+    return res.json({
+      ...result,
+      expiresInSec: AuthService.SESSION_INACTIVITY_SECONDS,
+    });
   } catch (err: any) {
     const failureKind = err?.failureKind === 'UNAUTHORIZED_USER' ? 'UNAUTHORIZED_USER' : 'INVALID_CREDENTIALS';
     const lockDecision = await LoginSecurityService.recordFailure(ip, email, failureKind).catch(() => ({
@@ -183,7 +186,11 @@ authRouter.post('/recheck-approval', recheckApprovalLimiter, async (req: Request
 
     await AuditService.recordLogin({ user, ip, userAgent, status: 'SUCCESS' });
     const token = AuthService.signSessionToken(user);
-    return res.json({ token, user });
+    return res.json({
+      token,
+      user,
+      expiresInSec: AuthService.SESSION_INACTIVITY_SECONDS,
+    });
   } catch (err: any) {
     return res.status(401).json({ error: err?.message || 'Verification expired. Please sign in again.' });
   }
@@ -278,7 +285,10 @@ authRouter.post('/verify', authBurstLimiter, authRateLimiter, async (req: Reques
     }
 
     await AuditService.recordLogin({ user: result.user, ip, userAgent, status: 'SUCCESS' });
-    return res.json(result);
+    return res.json({
+      ...result,
+      expiresInSec: AuthService.SESSION_INACTIVITY_SECONDS,
+    });
   } catch (err: any) {
     const lockDecision = await LoginSecurityService.recordFailure(ip, undefined, 'TOKEN_REJECTED').catch(() => ({
       allowed: true as const,
@@ -336,6 +346,33 @@ authRouter.post('/session', authMiddleware, async (req: AuthenticatedRequest, re
     });
   } catch (err: any) {
     res.status(401).json({ error: err.message || 'Session verification failed.' });
+  }
+});
+
+authRouter.post('/keepalive', authMiddleware, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const user = req.user!;
+    const freshToken = AuthService.signSessionToken(user);
+    res.json({
+      token: freshToken,
+      user,
+      expiresInSec: AuthService.SESSION_INACTIVITY_SECONDS,
+    });
+  } catch (err: any) {
+    res.status(401).json({ error: err?.message || 'Unable to renew session.' });
+  }
+});
+
+authRouter.post('/logout', async (req: Request, res: Response) => {
+  try {
+    const authHeader = req.headers.authorization;
+    if (authHeader && authHeader.startsWith('Bearer ')) {
+      const token = authHeader.substring(7).trim();
+      await AuthService.revokeSessionToken(token);
+    }
+    res.json({ ok: true });
+  } catch {
+    res.json({ ok: true });
   }
 });
 
