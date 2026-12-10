@@ -3,7 +3,7 @@
 import React, { useEffect, useState, Suspense } from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
-import { FileText, Search, Plus, AlertCircle, CheckCircle, Printer, Edit, History, Eye } from 'lucide-react';
+import { FileText, Search, Plus, AlertCircle, CheckCircle, Printer, Edit, History, Eye, RefreshCw } from 'lucide-react';
 import { Header } from '../../components/layout/Header';
 import { CompanyTabs } from '../../components/common/CompanyTabs';
 import { AdminDeleteButton } from '../../components/common/AdminDeleteButton';
@@ -26,6 +26,7 @@ function QuotationsContent() {
   const [allQuotations, setAllQuotations] = useState<Quotation[]>([]);
   const [enquiries, setEnquiries] = useState<Enquiry[]>([]);
   const [search, setSearch] = useState('');
+  const [debouncedSearch, setDebouncedSearch] = useState('');
   const [loading, setLoading] = useState(true);
 
   // Generate Modal State
@@ -58,18 +59,33 @@ function QuotationsContent() {
     setSelectedCompany(activeCompany);
   }, [activeCompany]);
 
-  const fetchQuotations = async () => {
+  // Debounce search input (300ms)
+  useEffect(() => {
+    const t = setTimeout(() => setDebouncedSearch(search), 300);
+    return () => clearTimeout(t);
+  }, [search]);
+
+  const fetchQuotations = async (forceRefresh = false) => {
     setLoading(true);
     try {
       const params = new URLSearchParams();
-      if (search) params.append('search', search);
+      if (debouncedSearch) params.append('search', debouncedSearch);
       if (selectedCompany !== 'ALL') params.append('company', selectedCompany);
+      const query = params.toString();
+      const opts = forceRefresh ? { cache: 'no-store' as RequestCache } : undefined;
 
-      const res = await apiRequest<{ quotations: Quotation[] }>(`/quotations?${params.toString()}`);
+      const res = await apiRequest<{ quotations: Quotation[] }>(
+        query ? `/quotations?${query}` : '/quotations',
+        opts
+      );
       setQuotations(res.quotations);
 
-      if ((selectedCompany === 'ALL' || !canSwitchCompany) && !search) {
+      if ((selectedCompany === 'ALL' || !canSwitchCompany) && !debouncedSearch) {
         setAllQuotations(res.quotations);
+      } else if (forceRefresh && canSwitchCompany && selectedCompany !== 'ALL') {
+        apiRequest<{ quotations: Quotation[] }>('/quotations', { cache: 'no-store' })
+          .then((allRes) => setAllQuotations(allRes.quotations))
+          .catch(() => {});
       }
     } catch (err: any) {
       setErrorMsg(err.message || 'Failed to load quotations.');
@@ -80,7 +96,7 @@ function QuotationsContent() {
 
   useEffect(() => {
     fetchQuotations();
-  }, [search, selectedCompany]);
+  }, [debouncedSearch, selectedCompany]);
 
   useEffect(() => {
     if (canSwitchCompany && selectedCompany !== 'ALL' && allQuotations.length === 0) {
@@ -91,12 +107,12 @@ function QuotationsContent() {
   }, [canSwitchCompany]);
 
   useEffect(() => {
-    if (showModal && enquiries.length === 0) {
-      apiRequest<{ enquiries: Enquiry[] }>('/enquiries')
+    if (showModal) {
+      apiRequest<{ enquiries: Enquiry[] }>('/enquiries', { cache: 'no-store' })
         .then((res) => setEnquiries(res.enquiries))
         .catch(() => {});
     }
-  }, [showModal, enquiries.length]);
+  }, [showModal]);
 
   useEffect(() => {
     if (enqParam) {
@@ -129,7 +145,8 @@ function QuotationsContent() {
       });
       setSuccessMsg(`Quotation ${res.docNo} generated successfully!`);
       setShowModal(false);
-      fetchQuotations();
+      setSelectedEnquiryId('');
+      fetchQuotations(true);
     } catch (err: any) {
       setErrorMsg(err.message || 'Failed to generate quotation.');
     } finally {
@@ -189,10 +206,18 @@ function QuotationsContent() {
             />
           </div>
 
-          <div className="flex items-center gap-3 w-full sm:w-auto justify-between sm:justify-end flex-shrink-0">
+          <div className="flex items-center gap-2 sm:gap-3 w-full sm:w-auto justify-between sm:justify-end flex-shrink-0">
             <span className="text-xs text-slate-500 font-medium">
               Showing <b>{quotations.length}</b> quotations
             </span>
+            <button
+              onClick={() => fetchQuotations(true)}
+              disabled={loading}
+              title="Refresh quotations"
+              className="p-1.5 text-slate-500 hover:text-slate-700 border border-slate-200 rounded-md hover:bg-slate-50 transition-colors disabled:opacity-50"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
+            </button>
             {canGenerateQuotation && (
               <button
                 onClick={() => setShowModal(true)}

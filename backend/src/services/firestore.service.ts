@@ -28,11 +28,11 @@ type DbHandle =
   | { kind: 'client'; db: Firestore }
   | { kind: 'admin'; db: AdminFirestore };
 
-const DEFAULT_CACHE_TTL_MS = 5 * 60 * 1000;
-const DOCLOGS_CACHE_TTL_MS = 10 * 60 * 1000;
+const COLLECTION_CACHE_TTL_MS = 10 * 1000;
+const RECORD_CACHE_TTL_MS = 60 * 1000;
 
-function getCacheTtlMs(collectionName: string): number {
-  return collectionName === 'docLogs' ? DOCLOGS_CACHE_TTL_MS : DEFAULT_CACHE_TTL_MS;
+function getCacheTtlMs(_collectionName: string, isPointLookup = false): number {
+  return isPointLookup ? RECORD_CACHE_TTL_MS : COLLECTION_CACHE_TTL_MS;
 }
 
 export class FirestoreService {
@@ -229,7 +229,7 @@ export class FirestoreService {
     this.inFlightCollections.delete(colKey);
     this.recordCache.set(this.getRecordKey(company, collectionName, cleanId), {
       data: sanitized,
-      expiresAt: Date.now() + getCacheTtlMs(collectionName),
+      expiresAt: Date.now() + getCacheTtlMs(collectionName, true),
     });
   }
 
@@ -268,7 +268,7 @@ export class FirestoreService {
       // Cache both hits and confirmed null misses until TTL or local mutation
       this.recordCache.set(recKey, {
         data: value,
-        expiresAt: Date.now() + getCacheTtlMs(collectionName),
+        expiresAt: Date.now() + getCacheTtlMs(collectionName, true),
       });
       return value;
     } catch (err: any) {

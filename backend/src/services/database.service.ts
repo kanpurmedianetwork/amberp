@@ -448,10 +448,18 @@ export class DatabaseService {
     let enqId = data.id?.trim();
 
     if (!enqId) {
-      const existing = await this.getEnquiries(undefined, undefined, targetCompany);
+      const [existing, logs] = await Promise.all([
+        this.getEnquiries(undefined, undefined, targetCompany),
+        this.getDocLog(undefined, undefined, targetCompany),
+      ]);
       let maxNum = 0;
       existing.forEach((e) => {
         maxNum = Math.max(maxNum, extractTrailingNumber(e.id));
+      });
+      logs.forEach((l) => {
+        if (/^ENR-/i.test(String(l.sourceDocument || ''))) {
+          maxNum = Math.max(maxNum, extractTrailingNumber(l.sourceDocument));
+        }
       });
       enqId = await SequenceService.getNextEnquiryNumber(maxNum, targetCompany);
     }

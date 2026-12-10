@@ -342,15 +342,27 @@ export class DocumentService {
 
     const company: CompanyEntity = enquiry.company || resolveCompanyEntity(enquiry.id);
 
-    // Check if quotation already exists for this enquiry in company docLogs
-    const docLogs = await DatabaseService.getDocLog(undefined, 'QUOTATION', company);
+    // Check if quotation already exists for this active enquiry (skip stale orphaned logs from deleted enquiries)
+    const [quotations, docLogs] = await Promise.all([
+      DatabaseService.getQuotations(undefined, company),
+      DatabaseService.getDocLog(undefined, 'QUOTATION', company),
+    ]);
+    const existingQuotation = quotations.find(
+      (q) => q.sourceEnquiryId.toLowerCase() === enquiryId.toLowerCase()
+    );
     const existingLog = docLogs.find(
       (l) => l.type === 'QUOTATION' && l.sourceDocument.toLowerCase() === enquiryId.toLowerCase()
     );
 
-    let docNo = existingLog ? existingLog.documentNo : '';
+    const canReuseExisting =
+      Boolean(existingQuotation) &&
+      (enquiry.status !== 'Open' ||
+        String(existingQuotation?.customer || '').toLowerCase() === enquiry.customer.toLowerCase());
+
+    let docNo = canReuseExisting
+      ? existingQuotation?.id || existingLog?.documentNo || ''
+      : '';
     if (!docNo) {
-      const quotations = await DatabaseService.getQuotations(undefined, company);
       let maxQuo = 0;
       quotations.forEach((q) => {
         if (company === 'AMBICA_PANELS') {
@@ -449,6 +461,7 @@ export class DocumentService {
     };
 
     await DatabaseService.saveQuotationRecord(qtnRecord);
+    await DatabaseService.updateEnquiryStatus(enquiryId, 'Quotation Generated', company).catch(() => {});
     await DatabaseService.appendDocLog({
       timestamp: new Date().toISOString(),
       type: 'QUOTATION',
