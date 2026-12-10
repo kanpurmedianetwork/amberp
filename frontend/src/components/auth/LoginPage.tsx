@@ -1,10 +1,16 @@
 'use client';
 
-import React, { useState } from 'react';
-import { Lock, Mail, Eye, EyeOff, Loader2, AlertCircle, CheckCircle2, ArrowRight } from 'lucide-react';
+import React, { useState, useEffect } from 'react';
+import { Lock, Mail, Eye, EyeOff, Loader2, AlertCircle, CheckCircle2, ArrowRight, ShieldAlert } from 'lucide-react';
 import { useAuth } from '../../lib/auth-context';
-import { sendPasswordResetEmail } from 'firebase/auth';
-import { auth } from '../../lib/firebase';
+import { apiRequest, ApiError } from '../../lib/api';
+
+function formatCooldown(sec: number): string {
+  const m = Math.floor(sec / 60);
+  const s = sec % 60;
+  if (m <= 0) return `${s}s`;
+  return `${m}m ${s.toString().padStart(2, '0')}s`;
+}
 
 export function LoginPage() {
   const { loginWithEmailPassword } = useAuth();
@@ -13,25 +19,31 @@ export function LoginPage() {
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
-  const [resetSent, setResetSent] = useState(false);
+  const [resetSent, setResetSent] = useState('');
+  const [cooldownSec, setCooldownSec] = useState(0);
+
+  useEffect(() => {
+    if (cooldownSec <= 0) return;
+    const t = setTimeout(() => setCooldownSec((prev) => Math.max(0, prev - 1)), 1000);
+    return () => clearTimeout(t);
+  }, [cooldownSec]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (cooldownSec > 0) return;
     setError('');
-    setResetSent(false);
+    setResetSent('');
     setLoading(true);
 
     try {
       await loginWithEmailPassword(email.trim(), password);
     } catch (err: any) {
-      if (err.code === 'auth/invalid-credential' || err.code === 'auth/wrong-password') {
-        setError('Incorrect email or password. Verify your credentials or use Forgot password.');
-      } else if (err.code === 'auth/user-not-found') {
-        setError('No workspace account matches this email address.');
-      } else if (err.code === 'auth/too-many-requests') {
-        setError('Too many failed sign-in attempts. Wait a moment before trying again.');
+      if (err instanceof ApiError && err.status === 429) {
+        const retrySec = Number(err.data?.retryAfterSec) || 60;
+        setCooldownSec(retrySec);
+        setError(err.message || 'Too many unsuccessful login attempts. Access is temporarily locked.');
       } else {
-        setError(err.message || 'Unable to sign in. Please try again.');
+        setError(err.message || 'Invalid email or password. Please verify your credentials.');
       }
     } finally {
       setLoading(false);
@@ -39,16 +51,25 @@ export function LoginPage() {
   };
 
   const handleForgotPassword = async () => {
-    if (!email) {
+    if (cooldownSec > 0) return;
+    if (!email.trim()) {
       setError('Enter your work email first to receive a password reset link.');
       return;
     }
     setError('');
+    setResetSent('');
     try {
-      await sendPasswordResetEmail(auth, email.trim());
-      setResetSent(true);
+      const res = await apiRequest<{ ok: boolean; message: string }>('/auth/forgot-password', {
+        method: 'POST',
+        body: JSON.stringify({ email: email.trim() }),
+      });
+      setResetSent(res.message || 'If an authorized workspace account matches this email, a password reset link has been sent.');
     } catch (err: any) {
-      setError(err.message || 'Could not send password reset email.');
+      if (err instanceof ApiError && err.status === 429) {
+        const retrySec = Number(err.data?.retryAfterSec) || 60;
+        setCooldownSec(retrySec);
+      }
+      setError(err.message || 'Unable to process password reset request right now.');
     }
   };
 
@@ -114,6 +135,18 @@ export function LoginPage() {
               </p>
             </div>
 
+            {cooldownSec > 0 && (
+              <div className="mb-4 p-3 bg-amber-50 border border-amber-200 rounded-lg flex items-start gap-2 text-amber-900 text-xs">
+                <ShieldAlert className="w-4 h-4 text-amber-600 flex-shrink-0 mt-0.5" />
+                <div>
+                  <div className="font-semibold">Login temporarily locked</div>
+                  <div className="text-[11px] text-amber-800 mt-0.5">
+                    Security limit active. Try again in <span className="font-mono font-bold">{formatCooldown(cooldownSec)}</span>.
+                  </div>
+                </div>
+              </div>
+            )}
+
             {error && (
               <div className="mb-4 p-3 bg-red-50 border border-red-200 rounded-lg flex items-start gap-2 text-red-800 text-xs">
                 <AlertCircle className="w-4 h-4 text-red-600 flex-shrink-0 mt-0.5" />
@@ -124,7 +157,7 @@ export function LoginPage() {
             {resetSent && (
               <div className="mb-4 p-3 bg-emerald-50 border border-emerald-200 rounded-lg flex items-start gap-2 text-emerald-800 text-xs">
                 <CheckCircle2 className="w-4 h-4 text-emerald-600 flex-shrink-0 mt-0.5" />
-                <span>Password reset link sent to your work email.</span>
+                <span>{resetSent}</span>
               </div>
             )}
 
@@ -182,7 +215,7 @@ export function LoginPage() {
 
               <button
                 type="submit"
-                disabled={loading}
+                disabled={loading || cooldownSec > 0}
                 className="w-full h-9 px-4 bg-slate-900 hover:bg-slate-800 disabled:opacity-60 font-medium text-white text-xs rounded-lg transition-colors flex items-center justify-center gap-2 mt-2"
               >
                 {loading ? (
@@ -190,6 +223,8 @@ export function LoginPage() {
                     <Loader2 className="w-3.5 h-3.5 animate-spin" />
                     <span>Signing in...</span>
                   </>
+                ) : cooldownSec > 0 ? (
+                  <span>Locked ({formatCooldown(cooldownSec)})</span>
                 ) : (
                   <>
                     <span>Continue</span>

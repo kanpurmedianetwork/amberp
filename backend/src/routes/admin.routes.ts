@@ -8,6 +8,7 @@ import {
 import { DatabaseService } from '../services/database.service';
 import { AuditService } from '../services/audit.service';
 import { IpApprovalService } from '../services/ip-approval.service';
+import { LoginSecurityService } from '../services/login-security.service';
 import { UserAccessService } from '../services/user-access.service';
 import { R2Service } from '../services/r2.service';
 import { CompanyEntity } from '../types';
@@ -335,6 +336,44 @@ adminRouter.post('/trusted-ips/revoke', async (req: AuthenticatedRequest, res: R
     });
   } catch (err: any) {
     res.status(400).json({ error: err.message || 'Failed to revoke trusted IP.' });
+  }
+});
+
+// ==========================================
+// 5B. LOGIN ATTACK LIMITS & LOCKOUT MANAGEMENT (ADMIN ONLY)
+// ==========================================
+adminRouter.get('/security/limits', async (_req: AuthenticatedRequest, res: Response) => {
+  try {
+    const data = await LoginSecurityService.listSecurityLimits();
+    res.json(data);
+  } catch (err: any) {
+    res.status(500).json({ error: err.message || 'Failed to fetch login security limits.' });
+  }
+});
+
+adminRouter.post('/security/unlock', async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const { id } = req.body || {};
+    if (!id || typeof id !== 'string') {
+      return res.status(400).json({ error: 'Security limit record id is required.' });
+    }
+    await LoginSecurityService.unlockLimit(id);
+
+    const ip = AuditService.getClientIp(req);
+    const userAgent = (req.headers['user-agent'] as string) || 'Unknown Device';
+    AuditService.recordEdit({
+      user: req.user!,
+      ip,
+      action: 'UPDATE',
+      entityType: 'USER',
+      entityId: id,
+      details: `Cleared login security lockout record ${id}`,
+      userAgent,
+    }).catch(() => {});
+
+    res.json({ ok: true, message: 'Login lockout / rate limit cleared.' });
+  } catch (err: any) {
+    res.status(400).json({ error: err.message || 'Failed to clear security lockout.' });
   }
 });
 

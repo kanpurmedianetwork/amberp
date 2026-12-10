@@ -206,6 +206,27 @@ export class IpApprovalService {
     return trusted.ips.includes(normalizedIp);
   }
 
+  /**
+   * Checks whether `rawIp` is an already-verified trusted IP on record for `email`
+   * (without ADMIN auto-bypass, used for anti-Lockout-DoS protection).
+   */
+  public static async isIpTrustedForEmail(email: string, rawIp: string): Promise<boolean> {
+    const cleanEmail = String(email || '').toLowerCase().trim();
+    if (!cleanEmail) return false;
+    const normalizedIp = this.normalizeIp(rawIp);
+    const cached = this.trustedCache.get(cleanEmail);
+    if (cached && cached.expiresAt > Date.now()) {
+      return Boolean(cached.record?.ips?.includes(normalizedIp));
+    }
+    const docId = this.getTrustedDocId(cleanEmail);
+    const existing = await FirestoreService.getRecord('AMBICA_ENGINEERS', 'docLogs', docId);
+    if (existing && Array.isArray(existing.ips)) {
+      const ips = existing.ips.map((i: unknown) => this.normalizeIp(String(i)));
+      return ips.includes(normalizedIp);
+    }
+    return false;
+  }
+
   public static async listApprovals(): Promise<{
     approvals: IpApprovalRequest[];
     trustedIps: TrustedIpRecord[];

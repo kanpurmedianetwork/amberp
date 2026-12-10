@@ -236,19 +236,23 @@ export class FirestoreService {
   public static async getRecord(
     company: CompanyEntity,
     collectionName: string,
-    id: string
+    id: string,
+    bypassCache = false
   ): Promise<any | null> {
     const cleanId = String(id).replace(/[\/\\]/g, '_').trim();
-    const colKey = this.getCollectionKey(company, collectionName);
-    const cachedCol = this.collectionCache.get(colKey);
-    if (cachedCol && cachedCol.expiresAt > Date.now()) {
-      return cachedCol.data[cleanId] ?? null;
-    }
-
     const recKey = this.getRecordKey(company, collectionName, cleanId);
-    const cachedRec = this.recordCache.get(recKey);
-    if (cachedRec && cachedRec.expiresAt > Date.now()) {
-      return cachedRec.data;
+
+    if (!bypassCache) {
+      const colKey = this.getCollectionKey(company, collectionName);
+      const cachedCol = this.collectionCache.get(colKey);
+      if (cachedCol && cachedCol.expiresAt > Date.now()) {
+        return cachedCol.data[cleanId] ?? null;
+      }
+
+      const cachedRec = this.recordCache.get(recKey);
+      if (cachedRec && cachedRec.expiresAt > Date.now()) {
+        return cachedRec.data;
+      }
     }
 
     try {

@@ -36,6 +36,7 @@ import {
   IpApprovalRequest,
   TrustedIpRecord,
   ManagedUserAccess,
+  LoginSecurityRecord,
   UserRole,
 } from '../../types';
 
@@ -53,6 +54,8 @@ export default function AdminAuditPage() {
   const [ipApprovals, setIpApprovals] = useState<IpApprovalRequest[]>([]);
   const [trustedIps, setTrustedIps] = useState<TrustedIpRecord[]>([]);
   const [pendingIpCount, setPendingIpCount] = useState(0);
+  const [securityLimits, setSecurityLimits] = useState<LoginSecurityRecord[]>([]);
+  const [activeLockCount, setActiveLockCount] = useState(0);
   const [managedUsers, setManagedUsers] = useState<ManagedUserAccess[]>([]);
   const [accessDrafts, setAccessDrafts] = useState<Record<string, { role: UserRole; allowedCompanies: CompanyEntity[] }>>({});
   const [savingUserEmail, setSavingUserEmail] = useState<string | null>(null);
@@ -94,13 +97,14 @@ export default function AdminAuditPage() {
     const reqInit: RequestInit = forceRefresh ? { cache: 'no-store' } : {};
     try {
       const compParam = selectedCompany !== 'ALL' ? `?company=${selectedCompany}` : '';
-      const [statsRes, exportsRes, loginsRes, editsRes, approvalsRes, usersRes] = await Promise.allSettled([
+      const [statsRes, exportsRes, loginsRes, editsRes, approvalsRes, usersRes, limitsRes] = await Promise.allSettled([
         apiRequest<{ stats: AuditStats }>(`/admin/audit/stats${compParam}`, reqInit),
         apiRequest<{ logs: ExportLogEntry[] }>(`/admin/audit/exports${compParam}`, reqInit),
         apiRequest<{ logs: LoginLogEntry[] }>(`/admin/audit/logins${compParam}`, reqInit),
         apiRequest<{ logs: EditLogEntry[] }>(`/admin/audit/edits${compParam}`, reqInit),
         apiRequest<{ approvals: IpApprovalRequest[]; trustedIps: TrustedIpRecord[]; pendingCount: number }>('/admin/ip-approvals', reqInit),
         apiRequest<{ users: ManagedUserAccess[] }>('/admin/users', reqInit),
+        apiRequest<{ limits: LoginSecurityRecord[]; activeLockCount: number }>('/admin/security/limits', reqInit),
       ]);
 
       if (statsRes.status === 'fulfilled') {
@@ -119,6 +123,10 @@ export default function AdminAuditPage() {
         setIpApprovals(approvalsRes.value.approvals || []);
         setTrustedIps(approvalsRes.value.trustedIps || []);
         setPendingIpCount(approvalsRes.value.pendingCount || 0);
+      }
+      if (limitsRes.status === 'fulfilled') {
+        setSecurityLimits(limitsRes.value.limits || []);
+        setActiveLockCount(limitsRes.value.activeLockCount || 0);
       }
       if (usersRes.status === 'fulfilled') {
         const usersList: ManagedUserAccess[] = usersRes.value.users || [];
@@ -233,6 +241,21 @@ export default function AdminAuditPage() {
       await fetchAuditData(true);
     } catch (err: any) {
       alert(err.message || 'Failed to revoke IP.');
+    } finally {
+      setActionBusyId(null);
+    }
+  };
+
+  const handleUnlockSecurityLimit = async (id: string) => {
+    setActionBusyId(id);
+    try {
+      await apiRequest<{ message: string }>('/admin/security/unlock', {
+        method: 'POST',
+        body: JSON.stringify({ id }),
+      });
+      await fetchAuditData(true);
+    } catch (err: any) {
+      alert(err.message || 'Failed to clear login lockout.');
     } finally {
       setActionBusyId(null);
     }
@@ -523,6 +546,11 @@ export default function AdminAuditPage() {
           >
             <Globe className="w-4 h-4" />
             <span>Login IP Tracking ({loginLogs.length})</span>
+            {activeLockCount > 0 && (
+              <span className="bg-red-100 text-red-800 text-[10px] px-1.5 py-0.2 rounded-full font-bold">
+                {activeLockCount} Blocked
+              </span>
+            )}
             {stats && stats.ipChangesCount > 0 && (
               <span className="bg-amber-100 text-amber-800 text-[10px] px-1.5 py-0.2 rounded-full font-bold">
                 {stats.ipChangesCount} Alerts
@@ -1101,6 +1129,96 @@ export default function AdminAuditPage() {
 
         {/* TAB 3: LOGIN IP TRACKING */}
         {activeTab === 'logins' && (
+          <div className="space-y-6">
+            {/* Active Attack Blocks & Login Rate Limits */}
+            <div className="bg-white rounded-lg border border-slate-200 shadow-sm overflow-hidden space-y-4 p-4">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-100 pb-3">
+                <div>
+                  <h3 className="text-xs font-bold text-slate-900 uppercase tracking-wider flex items-center gap-1.5">
+                    <ShieldAlert className="w-4 h-4 text-red-600" />
+                    <span>Login Attack Protection &amp; Active Lockouts</span>
+                  </h3>
+                  <p className="text-[11px] text-slate-500">
+                    Automatic brute-force, password-spraying, and reset-flood limits active across all endpoints.
+                  </p>
+                </div>
+                <span className="text-[11px] font-semibold px-2.5 py-1 rounded bg-slate-100 text-slate-700 border border-slate-200">
+                  {activeLockCount} Active Lock{activeLockCount === 1 ? '' : 's'}
+                </span>
+              </div>
+
+              <div className="overflow-auto max-h-[38dvh] w-full">
+                <table className="w-full text-left text-xs">
+                  <thead className="sticky top-0 z-10 bg-slate-100 text-slate-700 font-bold border-b border-slate-200 uppercase text-[10px] tracking-wider">
+                    <tr>
+                      <th className="px-4 py-2.5">Scope</th>
+                      <th className="px-4 py-2.5">Target (IP / Account)</th>
+                      <th className="px-4 py-2.5">Reason / Shield</th>
+                      <th className="px-4 py-2.5">Failures / Strikes</th>
+                      <th className="px-4 py-2.5">Lock Status</th>
+                      <th className="px-4 py-2.5 text-right">Action</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {securityLimits.length === 0 ? (
+                      <tr>
+                        <td colSpan={6} className="px-4 py-6 text-center text-slate-400 text-xs">
+                          No recent failed login bursts, spray attempts, or active lockouts detected.
+                        </td>
+                      </tr>
+                    ) : (
+                      securityLimits.map((lim) => {
+                        const isLockedNow = lim.lockedUntil > Date.now();
+                        return (
+                          <tr key={lim.id} className="hover:bg-slate-50">
+                            <td className="px-4 py-2.5 whitespace-nowrap">
+                              <span className="px-2 py-0.5 rounded bg-slate-100 border border-slate-200 font-mono text-[10px] font-bold text-slate-700">
+                                {lim.scope}
+                              </span>
+                            </td>
+                            <td className="px-4 py-2.5 font-mono text-[11px] text-slate-900">{lim.target}</td>
+                            <td className="px-4 py-2.5 whitespace-nowrap text-[11px] text-slate-700">
+                              {lim.reason || 'RATE_TRACKED'}
+                              {lim.distinctEmails && lim.distinctEmails.length > 1 && (
+                                <span className="ml-1.5 text-[10px] text-amber-700 font-semibold">
+                                  ({lim.distinctEmails.length} emails)
+                                </span>
+                              )}
+                            </td>
+                            <td className="px-4 py-2.5 whitespace-nowrap font-mono text-[11px] text-slate-600">
+                              {lim.failCount} fails &bull; {lim.strikeCount} strikes
+                            </td>
+                            <td className="px-4 py-2.5 whitespace-nowrap">
+                              {isLockedNow ? (
+                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-red-100 text-red-800 border border-red-200 text-[10px] font-bold">
+                                  <Lock className="w-3 h-3" />
+                                  <span>Until {new Date(lim.lockedUntil).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' })}</span>
+                                </span>
+                              ) : (
+                                <span className="px-2 py-0.5 rounded bg-slate-100 text-slate-600 text-[10px] font-semibold">
+                                  Monitoring
+                                </span>
+                              )}
+                            </td>
+                            <td className="px-4 py-2.5 whitespace-nowrap text-right">
+                              <button
+                                type="button"
+                                disabled={actionBusyId === lim.id}
+                                onClick={() => handleUnlockSecurityLimit(lim.id)}
+                                className="px-2.5 py-1 rounded bg-slate-900 hover:bg-slate-800 disabled:opacity-50 text-white text-[10px] font-bold"
+                              >
+                                {actionBusyId === lim.id ? 'Clearing...' : 'Unlock / Clear'}
+                              </button>
+                            </td>
+                          </tr>
+                        );
+                      })
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
           <div className="bg-white rounded-lg border border-slate-200 shadow-sm overflow-hidden space-y-4 p-4">
             <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 border-b border-slate-100 pb-3">
               <div>
@@ -1201,6 +1319,7 @@ export default function AdminAuditPage() {
                 </tbody>
               </table>
             </div>
+          </div>
           </div>
         )}
 

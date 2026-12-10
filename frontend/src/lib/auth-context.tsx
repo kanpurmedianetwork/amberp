@@ -2,7 +2,6 @@
 
 import React, { createContext, useContext, useState, useEffect, useRef } from 'react';
 import {
-  signInWithEmailAndPassword,
   signOut as fbSignOut,
   onAuthStateChanged,
   User as FirebaseUser,
@@ -52,6 +51,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [pendingApproval, setPendingApproval] = useState<PendingIpApproval | null>(null);
   const [checkingApproval, setCheckingApproval] = useState(false);
   const pendingTokenRef = useRef<string | null>(null);
+  const pendingApprovalTokenRef = useRef<string | null>(null);
   const pendingEmailRef = useRef<string>('');
   const inFlightVerifyRef = useRef<{ token: string; promise: Promise<boolean> } | null>(null);
   const lastVerifiedRef = useRef<{ email: string; at: number } | null>(null);
@@ -61,6 +61,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       fbSignOut(auth).catch(() => {});
       setPendingApproval(null);
       pendingTokenRef.current = null;
+      pendingApprovalTokenRef.current = null;
       pendingEmailRef.current = '';
       lastVerifiedRef.current = null;
     }
@@ -73,6 +74,39 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       deleteCookie('ambica_session_verified');
       clearApiCache();
     }
+  };
+
+  const applyVerifiedProfile = (sessionToken: string, verifiedProfile: UserProfile) => {
+    lastVerifiedRef.current = { email: verifiedProfile.email.toLowerCase(), at: Date.now() };
+    setPendingApproval(null);
+    pendingTokenRef.current = null;
+    pendingApprovalTokenRef.current = null;
+    pendingEmailRef.current = '';
+    setToken(sessionToken);
+    setUser(verifiedProfile);
+    if (typeof window !== 'undefined') {
+      localStorage.setItem('ambica_token', sessionToken);
+      localStorage.setItem('ambica_user', JSON.stringify(verifiedProfile));
+      setCookie('ambica_token', sessionToken, 7 * 24 * 60 * 60);
+      setCookie('ambica_session_verified', '1', 300);
+    }
+  };
+
+  const handleApprovalBlock = (err: ApiError, fallbackEmail: string) => {
+    if (err.data?.pendingApprovalToken) {
+      pendingApprovalTokenRef.current = err.data.pendingApprovalToken;
+    }
+    pendingEmailRef.current = err.data?.email || fallbackEmail;
+    clearSession(false);
+    setPendingApproval({
+      approvalId: err.data?.approvalId || '',
+      email: err.data?.email || fallbackEmail,
+      name: err.data?.name,
+      requestedIp: err.data?.requestedIp || 'Unknown',
+      knownIps: Array.isArray(err.data?.knownIps) ? err.data.knownIps : [],
+      status: err.data?.status === 'REJECTED' ? 'REJECTED' : 'PENDING',
+      message: err.message || 'Workspace verification required. Waiting for administrator approval.',
+    });
   };
 
   const establishVerifiedSession = async (idToken: string, fbEmail: string): Promise<boolean> => {
@@ -94,18 +128,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       } catch (err: any) {
         if (err instanceof ApiError && err.status === 403 && err.data?.approvalRequired) {
           pendingTokenRef.current = idToken;
-          pendingEmailRef.current = err.data.email || fbEmail;
-          clearSession(false);
-          setPendingApproval({
-            approvalId: err.data.approvalId || '',
-            email: err.data.email || fbEmail,
-            name: err.data.name,
-            requestedIp: err.data.requestedIp || 'Unknown',
-            knownIps: Array.isArray(err.data.knownIps) ? err.data.knownIps : [],
-            status: err.data.status === 'REJECTED' ? 'REJECTED' : 'PENDING',
-            message: err.message || 'Workspace verification required. Waiting for administrator approval.',
-          });
+          handleApprovalBlock(err, fbEmail);
           return false;
+        }
+
+        if (err instanceof ApiError && err.status === 429) {
+          clearSession(false);
+          throw err;
         }
 
         if (err instanceof ApiError && (err.status === 401 || err.status === 403)) {
@@ -122,19 +151,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         throw new Error(`Unauthorized: Account ${fbEmail} is not permitted.`);
       }
 
-      lastVerifiedRef.current = { email: verifiedProfile.email.toLowerCase(), at: Date.now() };
-      setPendingApproval(null);
-      pendingTokenRef.current = null;
-      pendingEmailRef.current = '';
-      setToken(sessionToken);
-      setUser(verifiedProfile);
-      if (typeof window !== 'undefined') {
-        localStorage.setItem('ambica_token', sessionToken);
-        localStorage.setItem('ambica_user', JSON.stringify(verifiedProfile));
-        setCookie('ambica_token', sessionToken, 7 * 24 * 60 * 60);
-        setCookie('ambica_session_verified', '1', 300);
-      }
-
+      applyVerifiedProfile(sessionToken, verifiedProfile);
       return true;
     })();
 
@@ -152,6 +169,29 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     if (checkingApproval) return;
     setCheckingApproval(true);
     try {
+      if (pendingApprovalTokenRef.current) {
+        try {
+          const res = await apiRequest<{ token: string; user: UserProfile }>('/auth/recheck-approval', {
+            method: 'POST',
+            body: JSON.stringify({ pendingApprovalToken: pendingApprovalTokenRef.current }),
+          });
+          if (res.token && res.user) {
+            applyVerifiedProfile(res.token, res.user);
+            return;
+          }
+        } catch (err: any) {
+          if (err instanceof ApiError && err.status === 403 && err.data?.approvalRequired) {
+            handleApprovalBlock(err, pendingEmailRef.current || pendingApproval?.email || '');
+            return;
+          }
+          if (err instanceof ApiError && err.status === 429) {
+            return;
+          }
+          clearSession(true);
+          return;
+        }
+      }
+
       let activeIdToken = pendingTokenRef.current;
       let activeEmail = pendingEmailRef.current || pendingApproval?.email || '';
       if (auth.currentUser) {
@@ -261,15 +301,22 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const loginWithEmailPassword = async (email: string, password: string) => {
-    setIsLoading(true);
+    const normalizedEmail = email.toLowerCase().trim();
     try {
-      const userCredential = await signInWithEmailAndPassword(auth, email.trim(), password);
-      const fbUser = userCredential.user;
-      const normEmail = (fbUser.email || email).toLowerCase().trim();
-      const idToken = await fbUser.getIdToken();
-      await establishVerifiedSession(idToken, normEmail);
-    } finally {
-      setIsLoading(false);
+      const res = await apiRequest<{ token: string; user: UserProfile }>('/auth/login', {
+        method: 'POST',
+        body: JSON.stringify({ email: normalizedEmail, password }),
+      });
+      if (!res.token || !res.user) {
+        throw new Error('Authentication server did not return a valid session.');
+      }
+      applyVerifiedProfile(res.token, res.user);
+    } catch (err: any) {
+      if (err instanceof ApiError && err.status === 403 && err.data?.approvalRequired) {
+        handleApprovalBlock(err, normalizedEmail);
+        return;
+      }
+      throw err;
     }
   };
 

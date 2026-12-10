@@ -181,7 +181,7 @@ export class AuthService {
       const decoded = jwt.verify(token, config.jwtSecret, {
         algorithms: ['HS256'],
       }) as jwt.JwtPayload;
-      if (decoded && decoded.email) {
+      if (decoded && decoded.email && decoded.purpose !== 'ip_approval_recheck') {
         return await this.resolveAuthorizedProfile(String(decoded.email));
       }
     } catch {
@@ -194,6 +194,173 @@ export class AuthService {
     } catch {
       throw new Error('Invalid or expired authentication session.');
     }
+  }
+
+  private static getFirebaseWebApiKey(): string {
+    return (
+      config.firebaseProjects.AMBICA_ENGINEERS.apiKey ||
+      process.env.NEXT_PUBLIC_FIREBASE_API_KEY ||
+      ''
+    ).trim();
+  }
+
+  private static postIdentityToolkit(endpoint: string, payload: Record<string, any>): Promise<any> {
+    const apiKey = this.getFirebaseWebApiKey();
+    if (!apiKey) {
+      return Promise.reject(new Error('Authentication provider API key is not configured on server.'));
+    }
+
+    const bodyStr = JSON.stringify(payload);
+    return new Promise((resolve, reject) => {
+      const req = https.request(
+        `https://identitytoolkit.googleapis.com/v1/${endpoint}?key=${encodeURIComponent(apiKey)}`,
+        {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'Content-Length': Buffer.byteLength(bodyStr),
+          },
+          timeout: 10000,
+        },
+        (res) => {
+          let raw = '';
+          res.on('data', (chunk) => {
+            raw += chunk;
+          });
+          res.on('end', () => {
+            try {
+              const parsed = JSON.parse(raw || '{}');
+              if (res.statusCode && res.statusCode >= 400) {
+                const fbCode = String(parsed?.error?.message || 'AUTH_FAILED');
+                const err: any = new Error(fbCode);
+                err.firebaseCode = fbCode;
+                return reject(err);
+              }
+              resolve(parsed);
+            } catch (parseErr) {
+              reject(parseErr);
+            }
+          });
+        }
+      );
+
+      req.on('timeout', () => {
+        req.destroy(new Error('Authentication request timed out.'));
+      });
+      req.on('error', reject);
+      req.write(bodyStr);
+      req.end();
+    });
+  }
+
+  /**
+   * Server-side Email + Password verification against Firebase Auth + ERP employee allowlist.
+   * Never leaks whether an account exists (returns uniform credential errors).
+   */
+  public static async verifyEmailPassword(
+    email: string,
+    password: string
+  ): Promise<{ token: string; user: UserProfile }> {
+    const normalizedEmail = String(email || '').toLowerCase().trim();
+    const authorized = await UserAccessService.getEffectiveUser(normalizedEmail);
+    if (!authorized) {
+      const err: any = new Error('Invalid email or password. Please verify your credentials.');
+      err.failureKind = 'UNAUTHORIZED_USER';
+      err.statusCode = 401;
+      throw err;
+    }
+
+    try {
+      await this.postIdentityToolkit('accounts:signInWithPassword', {
+        email: normalizedEmail,
+        password,
+        returnSecureToken: true,
+      });
+    } catch (fbErr: any) {
+      const code = String(fbErr?.firebaseCode || fbErr?.message || '');
+      if (code.includes('TOO_MANY_ATTEMPTS_TRY_LATER')) {
+        const rateErr: any = new Error('Too many failed sign-in attempts. Please wait a few minutes before trying again.');
+        rateErr.failureKind = 'INVALID_CREDENTIALS';
+        rateErr.statusCode = 429;
+        throw rateErr;
+      }
+      if (code.includes('USER_DISABLED')) {
+        const disabledErr: any = new Error('This workspace account is currently disabled. Contact administrator.');
+        disabledErr.failureKind = 'INVALID_CREDENTIALS';
+        disabledErr.statusCode = 403;
+        throw disabledErr;
+      }
+      const credErr: any = new Error('Invalid email or password. Please verify your credentials.');
+      credErr.failureKind = 'INVALID_CREDENTIALS';
+      credErr.statusCode = 401;
+      throw credErr;
+    }
+
+    const profile: UserProfile = {
+      email: authorized.email,
+      name: authorized.name || normalizedEmail.split('@')[0],
+      role: authorized.role,
+      allowedCompanies: [...authorized.allowedCompanies],
+    };
+    const token = this.signSessionToken(profile);
+    return { token, user: profile };
+  }
+
+  /**
+   * Sends a Firebase password reset email ONLY if the email belongs to an authorized employee.
+   * Silently no-ops for non-allowlisted emails to prevent enumeration & reset spam.
+   */
+  public static async sendPasswordReset(email: string): Promise<void> {
+    const normalizedEmail = String(email || '').toLowerCase().trim();
+    const authorized = await UserAccessService.getEffectiveUser(normalizedEmail);
+    if (!authorized) {
+      return;
+    }
+
+    try {
+      await this.postIdentityToolkit('accounts:sendOobCode', {
+        requestType: 'PASSWORD_RESET',
+        email: normalizedEmail,
+      });
+    } catch (fbErr: any) {
+      const code = String(fbErr?.firebaseCode || '');
+      // Suppress EMAIL_NOT_FOUND / USER_NOT_FOUND so non-registered addresses are never leaked
+      if (code.includes('EMAIL_NOT_FOUND') || code.includes('USER_NOT_FOUND')) {
+        return;
+      }
+      if (code.includes('TOO_MANY_ATTEMPTS_TRY_LATER')) {
+        throw new Error('Too many password reset attempts. Please try again later.');
+      }
+      throw new Error('Unable to process password reset request right now.');
+    }
+  }
+
+  /**
+   * Short-lived scoped token solely for polling /auth/recheck-approval after valid credential check.
+   */
+  public static signPendingApprovalToken(email: string, requestedIp: string): string {
+    return jwt.sign(
+      {
+        purpose: 'ip_approval_recheck',
+        email: email.toLowerCase().trim(),
+        requestedIp,
+      },
+      config.jwtSecret,
+      { algorithm: 'HS256', expiresIn: '30m' }
+    );
+  }
+
+  public static verifyPendingApprovalToken(token: string): { email: string; requestedIp: string } {
+    const decoded = jwt.verify(token, config.jwtSecret, {
+      algorithms: ['HS256'],
+    }) as jwt.JwtPayload;
+    if (!decoded || decoded.purpose !== 'ip_approval_recheck' || !decoded.email) {
+      throw new Error('Invalid or expired approval verification token. Please sign in again.');
+    }
+    return {
+      email: String(decoded.email).toLowerCase().trim(),
+      requestedIp: String(decoded.requestedIp || ''),
+    };
   }
 
   public static async listAuthorizedUsers() {

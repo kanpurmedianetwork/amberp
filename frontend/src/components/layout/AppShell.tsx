@@ -15,12 +15,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     return initAnimatedFavicon('/favicon.gif');
   }, []);
 
-  // Automatically poll every 5 seconds while waiting for Admin approval
+  // Automatically poll every 10 seconds while waiting for Admin approval
   useEffect(() => {
     if (!pendingApproval || pendingApproval.status !== 'PENDING') return;
     const timer = setInterval(() => {
       recheckIpApproval();
-    }, 5000);
+    }, 10000);
     return () => clearInterval(timer);
   }, [pendingApproval, recheckIpApproval]);
 

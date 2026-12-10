@@ -66,22 +66,39 @@ export class AuditService {
   }
 
   public static getClientIp(req: Request): string {
+    const normalizeCandidate = (raw?: unknown): string => {
+      if (!raw) return '';
+      const first = Array.isArray(raw) ? String(raw[0] || '') : String(raw);
+      const token = first.split(',')[0].trim();
+      if (!token) return '';
+      if (token === '::1' || token === '::ffff:127.0.0.1') return '127.0.0.1';
+      const cleaned = token.startsWith('::ffff:') ? token.slice(7) : token;
+      // Accept valid IPv4 or IPv6 shapes only (prevents spoofing / key-injection garbage)
+      return /^[0-9a-fA-F:.]{3,45}$/.test(cleaned) ? cleaned : '';
+    };
+
+    // Prefer platform-verified headers that clients cannot forge on Vercel / Cloudflare
+    const vercelIp = normalizeCandidate(req.headers['x-vercel-forwarded-for']);
+    if (vercelIp) return vercelIp;
+
+    const cfIp = normalizeCandidate(req.headers['cf-connecting-ip']);
+    if (cfIp) return cfIp;
+
+    const realIp = normalizeCandidate(req.headers['x-real-ip']);
+    if (realIp) return realIp;
+
+    // Express req.ip honors trust proxy (rightmost untrusted hop)
+    const expressIp = normalizeCandidate(req.ip);
+    if (expressIp) return expressIp;
+
+    // Fallback to rightmost entry of x-forwarded-for (harder to spoof than leftmost)
     const forwarded = req.headers['x-forwarded-for'];
     if (typeof forwarded === 'string' && forwarded.trim()) {
-      return forwarded.split(',')[0].trim();
+      const parts = forwarded.split(',').map((p) => normalizeCandidate(p)).filter(Boolean);
+      if (parts.length > 0) return parts[parts.length - 1];
     }
-    if (Array.isArray(forwarded) && forwarded.length > 0) {
-      return forwarded[0].trim();
-    }
-    const realIp = req.headers['x-real-ip'];
-    if (typeof realIp === 'string' && realIp.trim()) {
-      return realIp.trim();
-    }
-    const cfIp = req.headers['cf-connecting-ip'];
-    if (typeof cfIp === 'string' && cfIp.trim()) {
-      return cfIp.trim();
-    }
-    return req.socket.remoteAddress || req.ip || '127.0.0.1';
+
+    return normalizeCandidate(req.socket?.remoteAddress) || '127.0.0.1';
   }
 
   public static async recordLogin(data: {

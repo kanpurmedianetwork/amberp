@@ -336,3 +336,19 @@ export interface ManagedUserAccess {
   updatedAt?: string;
   updatedBy?: string;
 }
+
+export interface LoginSecurityRecord {
+  id: string;
+  scope: 'IP' | 'PAIR' | 'ACCOUNT' | 'RESET_IP' | 'RESET_ACCOUNT';
+  target: string;
+  ip?: string;
+  email?: string;
+  failCount: number;
+  strikeCount: number;
+  windowStartAt: number;
+  lastAttemptAt: number;
+  lockedUntil: number;
+  reason?: string;
+  distinctEmails?: string[];
+  updatedAt: string;
+}
