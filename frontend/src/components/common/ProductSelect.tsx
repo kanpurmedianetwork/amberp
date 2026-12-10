@@ -83,6 +83,12 @@ export function ProductSelect({
     function handleClickOutside(event: MouseEvent) {
       if (containerRef.current && !containerRef.current.contains(event.target as Node)) {
         setIsOpen(false);
+        const qClean = query.trim().toLowerCase();
+        const exact = qClean ? products.find((p) => p.description.trim().toLowerCase() === qClean) : null;
+        if (exact && (!matchedProduct || matchedProduct.id !== exact.id)) {
+          handleSelect(exact);
+          return;
+        }
         // If current query doesn't match a product, keep value or alert
         if (!matchedProduct && value) {
           setQuery(value);
@@ -93,7 +99,7 @@ export function ProductSelect({
     }
     document.addEventListener('mousedown', handleClickOutside);
     return () => document.removeEventListener('mousedown', handleClickOutside);
-  }, [matchedProduct, value]);
+  }, [matchedProduct, value, query, products]);
 
   // Scroll highlighted item into view
   useEffect(() => {

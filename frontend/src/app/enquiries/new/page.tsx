@@ -253,37 +253,40 @@ export default function NewEnquiryPage() {
   };
 
   const handleItemChange = (index: number, field: keyof DocumentItem, value: any) => {
-    const updated = [...items];
-    const current = { ...updated[index], [field]: value };
+    setItems((prev) => {
+      const updated = [...prev];
+      const existing = updated[index] || { description: '', qty: 1, unitPrice: 0, amount: 0, hsn: '' };
+      const current = { ...existing, [field]: value };
 
-    if (field === 'description') {
-      const desc = String(value || '').trim().toLowerCase().replace(/[^a-z0-9]/g, '');
-      if (desc) {
-        const matched = products.find((p) => {
-          const pClean = p.description.toLowerCase().replace(/[^a-z0-9]/g, '');
-          return pClean === desc || pClean.includes(desc) || desc.includes(pClean);
-        });
-        if (matched) {
-          const price = matched.defaultPrice || matched.oldPrice || 0;
-          current.unitPrice = price;
-          current.amount = (current.qty || 1) * price;
+      if (field === 'description') {
+        const desc = String(value || '').trim().toLowerCase().replace(/[^a-z0-9]/g, '');
+        if (desc) {
+          const matched = products.find((p) => {
+            const pClean = p.description.toLowerCase().replace(/[^a-z0-9]/g, '');
+            return pClean === desc || pClean.includes(desc) || desc.includes(pClean);
+          });
+          if (matched) {
+            const price = matched.defaultPrice || matched.oldPrice || 0;
+            current.unitPrice = price;
+            current.amount = (current.qty || 1) * price;
+          }
         }
+        current.hsn = getSuggestedHsn(value);
+      } else if (field === 'hsn') {
+        current.hsn = String(value || '').trim();
+      } else if (field === 'qty') {
+        const q = typeof value === 'number' ? value : parseInt(value, 10) || 1;
+        current.qty = q;
+        current.amount = q * (current.unitPrice || 0);
+      } else if (field === 'unitPrice') {
+        const p = typeof value === 'number' ? value : parseFloat(value) || 0;
+        current.unitPrice = p;
+        current.amount = (current.qty || 1) * p;
       }
-      current.hsn = getSuggestedHsn(value);
-    } else if (field === 'hsn') {
-      current.hsn = String(value || '').trim();
-    } else if (field === 'qty') {
-      const q = typeof value === 'number' ? value : parseInt(value, 10) || 1;
-      current.qty = q;
-      current.amount = q * (current.unitPrice || 0);
-    } else if (field === 'unitPrice') {
-      const p = typeof value === 'number' ? value : parseFloat(value) || 0;
-      current.unitPrice = p;
-      current.amount = (current.qty || 1) * p;
-    }
 
-    updated[index] = current;
-    setItems(updated);
+      updated[index] = current;
+      return updated;
+    });
   };
 
   const subTotal = items.reduce((sum, it) => sum + (it.amount || ((it.qty || 1) * (it.unitPrice || 0))), 0);
@@ -596,10 +599,20 @@ export default function NewEnquiryPage() {
                       value={it.description}
                       company={targetCompany}
                       onSelectProduct={(prod, suggestedHsn) => {
-                        const price = prod.defaultPrice && prod.defaultPrice > 0 ? prod.defaultPrice : it.unitPrice || 0;
-                        handleItemChange(idx, 'description', prod.description);
-                        handleItemChange(idx, 'unitPrice', price);
-                        handleItemChange(idx, 'hsn', suggestedHsn);
+                        setItems((prev) => {
+                          const next = [...prev];
+                          const row = next[idx] || { description: '', qty: 1, unitPrice: 0, amount: 0, hsn: '' };
+                          const price = prod.defaultPrice && prod.defaultPrice > 0 ? prod.defaultPrice : row.unitPrice || 0;
+                          const qty = row.qty || 1;
+                          next[idx] = {
+                            ...row,
+                            description: prod.description,
+                            unitPrice: price,
+                            amount: Math.round(qty * price * 100) / 100,
+                            hsn: suggestedHsn || row.hsn || '84799090',
+                          };
+                          return next;
+                        });
                       }}
                     />
                   </div>
