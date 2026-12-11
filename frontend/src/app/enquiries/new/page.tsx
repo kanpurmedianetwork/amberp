@@ -19,7 +19,9 @@ import {
 } from 'lucide-react';
 import { Header } from '../../../components/layout/Header';
 import { ProductSelect } from '../../../components/common/ProductSelect';
+import { CommercialTermsSection } from '../../../components/common/CommercialTermsSection';
 import { apiRequest, openAuthenticatedDocument } from '../../../lib/api';
+import { calculateDocumentTotals, DEFAULT_COMMERCIAL_TERMS } from '../../../lib/pricing';
 import { Customer, Product, DocumentItem, DashboardStats, CompanyEntity } from '../../../types';
 import { useAuth } from '../../../lib/auth-context';
 import { useCompany, COMPANY_PROFILES } from '../../../lib/company-context';
@@ -199,6 +201,10 @@ export default function NewEnquiryPage() {
   const [email, setEmail] = useState('');
   const [reference, setReference] = useState('');
   const [remarks, setRemarks] = useState('');
+  const [packingForwarding, setPackingForwarding] = useState<number>(0);
+  const [paymentTerms, setPaymentTerms] = useState<string>(DEFAULT_COMMERCIAL_TERMS.payment);
+  const [deliveryTerms, setDeliveryTerms] = useState<string>(DEFAULT_COMMERCIAL_TERMS.delivery);
+  const [freightTerms, setFreightTerms] = useState<string>(DEFAULT_COMMERCIAL_TERMS.freight);
 
   // Item Entry with Auto HSN and Pricing
   const [items, setItems] = useState<DocumentItem[]>([
@@ -289,9 +295,10 @@ export default function NewEnquiryPage() {
     });
   };
 
-  const subTotal = items.reduce((sum, it) => sum + (it.amount || ((it.qty || 1) * (it.unitPrice || 0))), 0);
-  const gstAmount = Math.round(subTotal * 0.18 * 100) / 100;
-  const grandTotal = Math.round(subTotal + gstAmount);
+  const totals = calculateDocumentTotals(items, packingForwarding);
+  const subTotal = totals.subTotal;
+  const gstAmount = totals.gstAmount;
+  const grandTotal = totals.grandTotal;
 
   const validateAndSubmit = async (andGenerateQuote = false) => {
     setErrorMsg('');
@@ -331,6 +338,10 @@ export default function NewEnquiryPage() {
           reference,
           status: 'Open',
           remarks,
+          packingForwarding: totals.packingForwarding,
+          paymentTerms,
+          deliveryTerms,
+          freightTerms,
           items: cleanItems,
         }),
       });
@@ -688,24 +699,45 @@ export default function NewEnquiryPage() {
             {/* Calculations Summary Box */}
             <div className="mt-4 p-4 bg-orange-50/60 border border-orange-200 rounded-lg flex flex-col sm:flex-row sm:items-center justify-between gap-4 text-xs">
               <div className="text-slate-600 text-[11px]">
-                <span className="font-semibold text-orange-900">Standard Terms:</span> 18% GST auto-applied. Final rounded amount will be reflected on generated Quotation & PI documents.
+                <span className="font-semibold text-orange-900">Standard Terms:</span> GST 18% Extra (Fixed) on Subtotal + Forwarding &amp; Packaging. Final rounded amount reflects on Quotation &amp; PI.
               </div>
-              <div className="flex flex-wrap items-center gap-4 sm:gap-6 sm:divide-x divide-orange-200 font-mono">
+              <div className="flex flex-wrap items-center gap-4 sm:gap-5 sm:divide-x divide-orange-200 font-mono">
                 <div>
                   <span className="text-[10px] text-slate-500 block uppercase font-sans">Subtotal</span>
                   <span className="font-bold text-slate-800">₹ {subTotal.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
                 </div>
-                <div className="sm:pl-6">
+                <div className="sm:pl-5">
+                  <span className="text-[10px] text-slate-500 block uppercase font-sans">Fwd &amp; Pack</span>
+                  <span className="font-semibold text-slate-800">
+                    {totals.packingForwarding > 0
+                      ? `₹ ${totals.packingForwarding.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+                      : 'Nil'}
+                  </span>
+                </div>
+                <div className="sm:pl-5">
                   <span className="text-[10px] text-slate-500 block uppercase font-sans">GST (18%)</span>
                   <span className="font-semibold text-orange-700">₹ {gstAmount.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
                 </div>
-                <div className="sm:pl-6">
+                <div className="sm:pl-5">
                   <span className="text-[10px] text-slate-500 block uppercase font-sans">Grand Total</span>
                   <span className="font-extrabold text-orange-900 text-sm">₹ {grandTotal.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
                 </div>
               </div>
             </div>
           </div>
+
+          {/* Forwarding, Packaging & Commercial Terms */}
+          <CommercialTermsSection
+            packingForwarding={packingForwarding}
+            onPackingForwardingChange={setPackingForwarding}
+            paymentTerms={paymentTerms}
+            onPaymentTermsChange={setPaymentTerms}
+            deliveryTerms={deliveryTerms}
+            onDeliveryTermsChange={setDeliveryTerms}
+            freightTerms={freightTerms}
+            onFreightTermsChange={setFreightTerms}
+            accentColor={isPanels ? 'indigo' : 'orange'}
+          />
 
           {/* Remarks */}
           <div>

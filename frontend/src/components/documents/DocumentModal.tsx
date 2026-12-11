@@ -34,6 +34,8 @@ import {
 } from '../../lib/api';
 import { useAuth } from '../../lib/auth-context';
 import { ProductSelect } from '../common/ProductSelect';
+import { CommercialTermsSection, CommercialTermsSummary } from '../common/CommercialTermsSection';
+import { calculateDocumentTotals, DEFAULT_COMMERCIAL_TERMS } from '../../lib/pricing';
 import { DocumentItemsSummaryTable } from './DocumentItemsSummaryTable';
 
 export type DocumentModalTab = 'details' | 'edit' | 'history' | 'preview';
@@ -64,6 +66,10 @@ export function DocumentModal({
   // Edit Tab State
   const [items, setItems] = useState<DocumentItem[]>([]);
   const [remarks, setRemarks] = useState('');
+  const [packingForwarding, setPackingForwarding] = useState<number>(0);
+  const [paymentTerms, setPaymentTerms] = useState<string>(DEFAULT_COMMERCIAL_TERMS.payment);
+  const [deliveryTerms, setDeliveryTerms] = useState<string>(DEFAULT_COMMERCIAL_TERMS.delivery);
+  const [freightTerms, setFreightTerms] = useState<string>(DEFAULT_COMMERCIAL_TERMS.freight);
   const [changeNote, setChangeNote] = useState('');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -119,6 +125,10 @@ export function DocumentModal({
         setItems([{ description: '', qty: 1, unitPrice: 0, amount: 0, hsn: '' }]);
       }
       setRemarks(document.remarks || '');
+      setPackingForwarding(document.packingForwarding || 0);
+      setPaymentTerms(document.paymentTerms || DEFAULT_COMMERCIAL_TERMS.payment);
+      setDeliveryTerms(document.deliveryTerms || DEFAULT_COMMERCIAL_TERMS.delivery);
+      setFreightTerms(document.freightTerms || DEFAULT_COMMERCIAL_TERMS.freight);
       setChangeNote('');
       setError(null);
       setSuccessToast(null);
@@ -197,9 +207,10 @@ export function DocumentModal({
     setTimeout(() => setSuccessToast(null), 5000);
   };
 
-  const subTotal = items.reduce((sum, it) => sum + (it.amount || (it.qty || 1) * (it.unitPrice || 0)), 0);
-  const gstAmount = Math.round(subTotal * 0.18 * 100) / 100;
-  const totalAmount = Math.round(subTotal + gstAmount);
+  const totals = calculateDocumentTotals(items, packingForwarding);
+  const subTotal = totals.subTotal;
+  const gstAmount = totals.gstAmount;
+  const totalAmount = totals.grandTotal;
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -227,6 +238,10 @@ export function DocumentModal({
         body: JSON.stringify({
           items,
           remarks,
+          packingForwarding: totals.packingForwarding,
+          paymentTerms: paymentTerms.trim() || DEFAULT_COMMERCIAL_TERMS.payment,
+          deliveryTerms: deliveryTerms.trim() || DEFAULT_COMMERCIAL_TERMS.delivery,
+          freightTerms: freightTerms.trim() || '',
           changeNote: changeNote.trim() || `Updated pricing & items by ${user?.name || 'Executive'}`,
         }),
       });
@@ -511,7 +526,18 @@ export function DocumentModal({
                 </div>
               )}
 
-              <DocumentItemsSummaryTable items={document.items} title="Itemized Pricing Breakdown" />
+              <DocumentItemsSummaryTable
+                items={document.items}
+                packingForwarding={document.packingForwarding}
+                title="Itemized Pricing Breakdown"
+              />
+
+              <CommercialTermsSummary
+                paymentTerms={document.paymentTerms}
+                deliveryTerms={document.deliveryTerms}
+                freightTerms={document.freightTerms}
+                packingForwarding={document.packingForwarding}
+              />
 
               {document.remarks && (
                 <div className="p-3 bg-slate-50 rounded-lg border border-slate-200 text-xs text-slate-700">
@@ -684,6 +710,20 @@ export function DocumentModal({
                 </div>
               </div>
 
+              {/* Forwarding, Packaging & Commercial Terms */}
+              <CommercialTermsSection
+                packingForwarding={packingForwarding}
+                onPackingForwardingChange={setPackingForwarding}
+                paymentTerms={paymentTerms}
+                onPaymentTermsChange={setPaymentTerms}
+                deliveryTerms={deliveryTerms}
+                onDeliveryTermsChange={setDeliveryTerms}
+                freightTerms={freightTerms}
+                onFreightTermsChange={setFreightTerms}
+                accentColor={isPanels ? 'indigo' : 'orange'}
+                compact
+              />
+
               {/* Calculations Summary & Revision Note */}
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-1">
                 <div>
@@ -707,6 +747,14 @@ export function DocumentModal({
                     <span>Sub Total:</span>
                     <span className="font-mono font-semibold text-slate-800">
                       ₹ {subTotal.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                    </span>
+                  </div>
+                  <div className="flex justify-between text-slate-600">
+                    <span>Forwarding &amp; Packaging:</span>
+                    <span className="font-mono font-semibold text-slate-800">
+                      {totals.packingForwarding > 0
+                        ? `₹ ${totals.packingForwarding.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+                        : 'Nil'}
                     </span>
                   </div>
                   <div className="flex justify-between text-slate-600">

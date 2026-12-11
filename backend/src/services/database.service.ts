@@ -430,6 +430,10 @@ export class DatabaseService {
     reference?: string;
     status?: string;
     remarks?: string;
+    packingForwarding?: number;
+    paymentTerms?: string;
+    deliveryTerms?: string;
+    freightTerms?: string;
     items: DocumentItem[];
     company?: CompanyEntity;
     user?: { name: string; email: string; role: string };
@@ -468,6 +472,9 @@ export class DatabaseService {
     const enqDate = data.date || new Date().toISOString().split('T')[0];
     const status = data.status || 'Open';
 
+    const parsedPF = Number(data.packingForwarding);
+    const packingForwarding = Number.isFinite(parsedPF) && parsedPF > 0 ? Math.round(parsedPF * 100) / 100 : 0;
+
     const resultEnquiry: Enquiry = {
       id: enqId,
       date: enqDate,
@@ -481,6 +488,10 @@ export class DatabaseService {
       reference: data.reference?.trim() || '',
       status,
       remarks: data.remarks?.trim() || '',
+      packingForwarding,
+      paymentTerms: data.paymentTerms?.trim() || '100% Advance along with Purchase Order',
+      deliveryTerms: data.deliveryTerms?.trim() || 'Ready Stock - Subject to prior sale',
+      freightTerms: data.freightTerms?.trim() || '',
       items: data.items,
       allSummary: summaryStr,
       company: targetCompany,
@@ -509,6 +520,10 @@ export class DatabaseService {
       email?: string;
       status?: string;
       remarks?: string;
+      packingForwarding?: number;
+      paymentTerms?: string;
+      deliveryTerms?: string;
+      freightTerms?: string;
       items: DocumentItem[];
       changeNote?: string;
       company?: CompanyEntity;
@@ -534,6 +549,8 @@ export class DatabaseService {
       (sum, it) => sum + (it.amount || (it.unitPrice || 0) * (it.qty || 1)),
       0
     );
+    const prevPF = typeof existing.packingForwarding === 'number' && existing.packingForwarding > 0 ? existing.packingForwarding : 0;
+    const prevGst = Math.round((prevSubTotal + prevPF) * 0.18 * 100) / 100;
     const prevSnapshot: DocumentVersionSnapshot = {
       version: currentVersion,
       timestamp: existing.lastModifiedAt || existing.createdAt || existing.date,
@@ -547,9 +564,10 @@ export class DatabaseService {
       items: existing.items,
       totals: {
         subTotal: prevSubTotal,
-        gstAmount: Math.round(prevSubTotal * 0.18 * 100) / 100,
+        packingForwarding: prevPF,
+        gstAmount: prevGst,
         roundOff: 0,
-        totalAmount: Math.round(prevSubTotal * 1.18),
+        totalAmount: Math.round(prevSubTotal + prevPF + prevGst),
       },
     };
 
@@ -558,6 +576,12 @@ export class DatabaseService {
     const newVersion = currentVersion + 1;
     const nowIso = new Date().toISOString();
     const summaryStr = buildItemsSummary(data.items);
+    const nextPF =
+      data.packingForwarding !== undefined
+        ? Number.isFinite(Number(data.packingForwarding)) && Number(data.packingForwarding) > 0
+          ? Math.round(Number(data.packingForwarding) * 100) / 100
+          : 0
+        : existing.packingForwarding || 0;
 
     const updatedEnquiry: Enquiry = {
       ...existing,
@@ -570,6 +594,10 @@ export class DatabaseService {
       phone: data.phone !== undefined ? data.phone.trim() : existing.phone,
       email: data.email !== undefined ? data.email.trim() : existing.email,
       remarks: data.remarks !== undefined ? data.remarks.trim() : existing.remarks,
+      packingForwarding: nextPF,
+      paymentTerms: data.paymentTerms !== undefined ? data.paymentTerms.trim() : existing.paymentTerms,
+      deliveryTerms: data.deliveryTerms !== undefined ? data.deliveryTerms.trim() : existing.deliveryTerms,
+      freightTerms: data.freightTerms !== undefined ? data.freightTerms.trim() : existing.freightTerms,
       items: data.items,
       allSummary: summaryStr,
       company: targetCompany,
@@ -844,6 +872,10 @@ export class DatabaseService {
       dispatchDate: String(orderData?.docketNumber || '').trim() ? orderDate : '',
       reference: enquiry.reference || '',
       remarks: enquiry.remarks || '',
+      packingForwarding: enquiry.packingForwarding || 0,
+      paymentTerms: enquiry.paymentTerms || '100% Advance along with Purchase Order',
+      deliveryTerms: enquiry.deliveryTerms || 'Ready Stock - Subject to prior sale',
+      freightTerms: enquiry.freightTerms || '',
       items: enquiry.items,
       allSummary: summaryStr,
       company: targetCompany,
@@ -919,7 +951,15 @@ export class DatabaseService {
 
   public static async updateQuotation(
     id: string,
-    data: { items: DocumentItem[]; remarks?: string; changeNote?: string },
+    data: {
+      items: DocumentItem[];
+      remarks?: string;
+      changeNote?: string;
+      packingForwarding?: number;
+      paymentTerms?: string;
+      deliveryTerms?: string;
+      freightTerms?: string;
+    },
     user: UserProfile,
     ip: string,
     userAgent: string
@@ -933,14 +973,23 @@ export class DatabaseService {
       throw new Error('At least one item is required.');
     }
 
+    const nextPF =
+      data.packingForwarding !== undefined
+        ? Number.isFinite(Number(data.packingForwarding)) && Number(data.packingForwarding) > 0
+          ? Math.round(Number(data.packingForwarding) * 100) / 100
+          : 0
+        : existing.packingForwarding || 0;
+
     const { DocumentService } = await import('./document.service');
-    const calc = await DocumentService.enrichItemsWithCalculations(data.items);
+    const calc = await DocumentService.enrichItemsWithCalculations(data.items, targetCompany, nextPF);
     const updatedItems = calc.items;
     const currentVersion = existing.version || 1;
     const prevSubTotal = existing.items.reduce(
       (sum, it) => sum + (it.amount || (it.unitPrice || 0) * (it.qty || 1)),
       0
     );
+    const prevPF = typeof existing.packingForwarding === 'number' && existing.packingForwarding > 0 ? existing.packingForwarding : 0;
+    const prevGst = Math.round((prevSubTotal + prevPF) * 0.18 * 100) / 100;
 
     const prevSnapshot: DocumentVersionSnapshot = {
       version: currentVersion,
@@ -956,9 +1005,10 @@ export class DatabaseService {
       items: existing.items,
       totals: {
         subTotal: prevSubTotal,
-        gstAmount: Math.round(prevSubTotal * 0.18 * 100) / 100,
+        packingForwarding: prevPF,
+        gstAmount: prevGst,
         roundOff: 0,
-        totalAmount: Math.round(prevSubTotal * 1.18),
+        totalAmount: Math.round(prevSubTotal + prevPF + prevGst),
       },
     };
 
@@ -975,6 +1025,10 @@ export class DatabaseService {
       items: updatedItems,
       allSummary: summaryStr,
       remarks: data.remarks !== undefined ? data.remarks : existing.remarks,
+      packingForwarding: calc.totals.packingForwarding,
+      paymentTerms: data.paymentTerms !== undefined ? data.paymentTerms.trim() : existing.paymentTerms,
+      deliveryTerms: data.deliveryTerms !== undefined ? data.deliveryTerms.trim() : existing.deliveryTerms,
+      freightTerms: data.freightTerms !== undefined ? data.freightTerms.trim() : existing.freightTerms,
       company: targetCompany,
       lastModifiedAt: nowIso,
       lastModifiedByName: user.name,
@@ -985,6 +1039,7 @@ export class DatabaseService {
     };
 
     await FirestoreService.syncRecord(targetCompany, 'quotations', updatedQuotation.id, updatedQuotation);
+    DocumentService.refreshDocumentArtifact('QUOTATION', updatedQuotation.id).catch(() => {});
     return updatedQuotation;
   }
 
@@ -1043,7 +1098,15 @@ export class DatabaseService {
 
   public static async updatePI(
     id: string,
-    data: { items: DocumentItem[]; remarks?: string; changeNote?: string },
+    data: {
+      items: DocumentItem[];
+      remarks?: string;
+      changeNote?: string;
+      packingForwarding?: number;
+      paymentTerms?: string;
+      deliveryTerms?: string;
+      freightTerms?: string;
+    },
     user: UserProfile,
     ip: string,
     userAgent: string
@@ -1057,14 +1120,23 @@ export class DatabaseService {
       throw new Error('At least one item is required.');
     }
 
+    const nextPF =
+      data.packingForwarding !== undefined
+        ? Number.isFinite(Number(data.packingForwarding)) && Number(data.packingForwarding) > 0
+          ? Math.round(Number(data.packingForwarding) * 100) / 100
+          : 0
+        : existing.packingForwarding || 0;
+
     const { DocumentService } = await import('./document.service');
-    const calc = await DocumentService.enrichItemsWithCalculations(data.items);
+    const calc = await DocumentService.enrichItemsWithCalculations(data.items, targetCompany, nextPF);
     const updatedItems = calc.items;
     const currentVersion = existing.version || 1;
     const prevSubTotal = existing.items.reduce(
       (sum, it) => sum + (it.amount || (it.unitPrice || 0) * (it.qty || 1)),
       0
     );
+    const prevPF = typeof existing.packingForwarding === 'number' && existing.packingForwarding > 0 ? existing.packingForwarding : 0;
+    const prevGst = Math.round((prevSubTotal + prevPF) * 0.18 * 100) / 100;
 
     const prevSnapshot: DocumentVersionSnapshot = {
       version: currentVersion,
@@ -1080,9 +1152,10 @@ export class DatabaseService {
       items: existing.items,
       totals: {
         subTotal: prevSubTotal,
-        gstAmount: Math.round(prevSubTotal * 0.18 * 100) / 100,
+        packingForwarding: prevPF,
+        gstAmount: prevGst,
         roundOff: 0,
-        totalAmount: Math.round(prevSubTotal * 1.18),
+        totalAmount: Math.round(prevSubTotal + prevPF + prevGst),
       },
     };
 
@@ -1099,6 +1172,10 @@ export class DatabaseService {
       items: updatedItems,
       allSummary: summaryStr,
       remarks: data.remarks !== undefined ? data.remarks : existing.remarks,
+      packingForwarding: calc.totals.packingForwarding,
+      paymentTerms: data.paymentTerms !== undefined ? data.paymentTerms.trim() : existing.paymentTerms,
+      deliveryTerms: data.deliveryTerms !== undefined ? data.deliveryTerms.trim() : existing.deliveryTerms,
+      freightTerms: data.freightTerms !== undefined ? data.freightTerms.trim() : existing.freightTerms,
       company: targetCompany,
       lastModifiedAt: nowIso,
       lastModifiedByName: user.name,
@@ -1109,6 +1186,7 @@ export class DatabaseService {
     };
 
     await FirestoreService.syncRecord(targetCompany, 'proformaInvoices', updatedPI.id, updatedPI);
+    DocumentService.refreshDocumentArtifact('PI', updatedPI.id).catch(() => {});
     return updatedPI;
   }
 

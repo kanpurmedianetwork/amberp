@@ -60,7 +60,7 @@ quotationRouter.put('/:id', authMiddleware, requireRole(['ADMIN', 'SALES', 'OPER
   try {
     const id = decodeURIComponent(req.params.id);
     if (!assertCompanyAccess(req, res, id)) return;
-    const { items, remarks, changeNote } = req.body;
+    const { items, remarks, changeNote, packingForwarding, paymentTerms, deliveryTerms, freightTerms } = req.body;
     if (!items || !Array.isArray(items) || items.length === 0) {
       return res.status(400).json({ error: 'Valid items array with at least one item is required.' });
     }
@@ -69,7 +69,7 @@ quotationRouter.put('/:id', authMiddleware, requireRole(['ADMIN', 'SALES', 'OPER
     const userAgent = (req.headers['user-agent'] as string) || 'Unknown Device';
     const updated = await DatabaseService.updateQuotation(
       id,
-      { items, remarks, changeNote },
+      { items, remarks, changeNote, packingForwarding, paymentTerms, deliveryTerms, freightTerms },
       req.user!,
       ip,
       userAgent

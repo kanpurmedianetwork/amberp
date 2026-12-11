@@ -12,6 +12,23 @@ const outputBaseDir = (process.env.VERCEL || process.env.AWS_LAMBDA_FUNCTION_NAM
   ? path.join(os.tmpdir(), 'ambica-output')
   : path.resolve(__dirname, '../../output');
 
+export const DEFAULT_COMMERCIAL_TERMS = {
+  payment: '100% Advance along with Purchase Order',
+  delivery: 'Ready Stock - Subject to prior sale',
+  gst: '18% Extra',
+  freight: 'To Pay Basis',
+  insurance: 'Extra (On your scope)',
+} as const;
+
+function escapeHtml(val: unknown): string {
+  return String(val ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
 export class DocumentService {
   private static getLogoBase64(): string {
     if (fs.existsSync(config.logoPath)) {
@@ -258,7 +275,8 @@ export class DocumentService {
 
   public static async enrichItemsWithCalculations(
     items: DocumentItem[],
-    company?: CompanyEntity
+    company?: CompanyEntity,
+    rawPackingForwarding = 0
   ): Promise<{
     items: DocumentItem[];
     totals: {
@@ -308,9 +326,12 @@ export class DocumentService {
     });
 
     const subTotal = enriched.reduce((sum, it) => sum + (it.amount || 0), 0);
-    const packingForwarding = 0;
-    const gstAmount = Math.round(subTotal * 0.18 * 100) / 100;
-    const rawTotal = subTotal + packingForwarding + gstAmount;
+    const parsedPF = Number(rawPackingForwarding);
+    const packingForwarding =
+      Number.isFinite(parsedPF) && parsedPF > 0 ? Math.round(parsedPF * 100) / 100 : 0;
+    const taxableTotal = subTotal + packingForwarding;
+    const gstAmount = Math.round(taxableTotal * 0.18 * 100) / 100;
+    const rawTotal = taxableTotal + gstAmount;
     const totalAmount = Math.round(rawTotal);
     const roundOff = Math.round((totalAmount - rawTotal) * 100) / 100;
     const totalInWords = this.numberToIndianWords(totalAmount);
@@ -396,7 +417,14 @@ export class DocumentService {
     const pdfPath = path.join(docDir, pdfFileName);
     const htmlPath = path.join(docDir, htmlFileName);
     const todayDateStr = new Date().toLocaleDateString('en-GB');
-    const calc = await this.enrichItemsWithCalculations(enquiry.items, company);
+    const packingForwarding =
+      typeof enquiry.packingForwarding === 'number' && enquiry.packingForwarding > 0
+        ? enquiry.packingForwarding
+        : 0;
+    const paymentTerms = enquiry.paymentTerms || DEFAULT_COMMERCIAL_TERMS.payment;
+    const deliveryTerms = enquiry.deliveryTerms || DEFAULT_COMMERCIAL_TERMS.delivery;
+    const freightTerms = enquiry.freightTerms || '';
+    const calc = await this.enrichItemsWithCalculations(enquiry.items, company, packingForwarding);
 
     // 1. Generate High-Fidelity HTML & PDF
     const logoDataUrl = this.getLogoBase64();
@@ -413,6 +441,9 @@ export class DocumentService {
       email: enquiry.email || '',
       items: calc.items,
       totals: calc.totals,
+      paymentTerms,
+      deliveryTerms,
+      freightTerms,
       logoDataUrl,
       company,
     });
@@ -454,6 +485,10 @@ export class DocumentService {
       email: enquiry.email,
       status: 'GENERATED',
       remarks: enquiry.remarks,
+      packingForwarding: calc.totals.packingForwarding,
+      paymentTerms,
+      deliveryTerms,
+      freightTerms: freightTerms || undefined,
       items: calc.items,
       storageKey: fileId,
       pdfUrl,
@@ -537,7 +572,20 @@ export class DocumentService {
     const pdfPath = path.join(docDir, pdfFileName);
     const htmlPath = path.join(docDir, htmlFileName);
     const todayDateStr = new Date().toLocaleDateString('en-GB');
-    const calc = await this.enrichItemsWithCalculations(order.items, company);
+    let sourceEnquiry: any = null;
+    if (order.sourceEnquiryId && order.packingForwarding === undefined) {
+      sourceEnquiry = await DatabaseService.getEnquiryById(order.sourceEnquiryId, company).catch(() => null);
+    }
+    const rawPF =
+      typeof order.packingForwarding === 'number'
+        ? order.packingForwarding
+        : typeof sourceEnquiry?.packingForwarding === 'number'
+        ? sourceEnquiry.packingForwarding
+        : 0;
+    const paymentTerms = order.paymentTerms || sourceEnquiry?.paymentTerms || DEFAULT_COMMERCIAL_TERMS.payment;
+    const deliveryTerms = order.deliveryTerms || sourceEnquiry?.deliveryTerms || DEFAULT_COMMERCIAL_TERMS.delivery;
+    const freightTerms = order.freightTerms || sourceEnquiry?.freightTerms || '';
+    const calc = await this.enrichItemsWithCalculations(order.items, company, rawPF);
 
     // 1. Generate High-Fidelity HTML & PDF
     const logoDataUrl = this.getLogoBase64();
@@ -556,6 +604,9 @@ export class DocumentService {
       email: order.email || '',
       items: calc.items,
       totals: calc.totals,
+      paymentTerms,
+      deliveryTerms,
+      freightTerms,
       logoDataUrl,
       company,
     });
@@ -599,6 +650,10 @@ export class DocumentService {
       purchaseOrder: order.reference || 'Verbal',
       orderDate: order.date || todayDateStr,
       remarks: order.remarks,
+      packingForwarding: calc.totals.packingForwarding,
+      paymentTerms,
+      deliveryTerms,
+      freightTerms: freightTerms || undefined,
       items: calc.items,
       storageKey: fileId,
       pdfUrl,
@@ -635,7 +690,7 @@ export class DocumentService {
     if (!qtn) return null;
 
     const [calc, customerRecord] = await Promise.all([
-      this.enrichItemsWithCalculations(qtn.items || [], company),
+      this.enrichItemsWithCalculations(qtn.items || [], company, qtn.packingForwarding || 0),
       DatabaseService.getCustomerById(qtn.customer, company).catch(() => null),
     ]);
     const logoDataUrl = this.getLogoBase64();
@@ -651,6 +706,9 @@ export class DocumentService {
       email: qtn.email || '',
       items: calc.items,
       totals: calc.totals,
+      paymentTerms: qtn.paymentTerms,
+      deliveryTerms: qtn.deliveryTerms,
+      freightTerms: qtn.freightTerms,
       logoDataUrl,
       company,
       version: qtn.version,
@@ -666,7 +724,7 @@ export class DocumentService {
     if (!pi) return null;
 
     const [calc, customerRecord] = await Promise.all([
-      this.enrichItemsWithCalculations(pi.items || [], company),
+      this.enrichItemsWithCalculations(pi.items || [], company, pi.packingForwarding || 0),
       DatabaseService.getCustomerById(pi.customer, company).catch(() => null),
     ]);
     const logoDataUrl = this.getLogoBase64();
@@ -684,11 +742,39 @@ export class DocumentService {
       email: pi.email || '',
       items: calc.items,
       totals: calc.totals,
+      paymentTerms: pi.paymentTerms,
+      deliveryTerms: pi.deliveryTerms,
+      freightTerms: pi.freightTerms,
       logoDataUrl,
       company,
       version: pi.version,
       revisionDate: pi.lastModifiedAt,
     });
+  }
+
+  public static async refreshDocumentArtifact(type: 'QUOTATION' | 'PI', docNo: string): Promise<string | null> {
+    if (!R2Service.isConfigured()) return null;
+    try {
+      const company = resolveCompanyEntity(docNo);
+      const html = type === 'QUOTATION' ? await this.getQuotationHtmlById(docNo) : await this.getPIHtmlById(docNo);
+      if (!html) return null;
+
+      const records =
+        type === 'QUOTATION'
+          ? await DatabaseService.getQuotations(undefined, company)
+          : await DatabaseService.getPIs(undefined, company);
+      const record = records.find((r) => r.id.toLowerCase() === docNo.toLowerCase());
+      if (!record) return null;
+
+      const safeDocName = docNo.replace(/[\/\\:]/g, '_');
+      const safeCustName = record.customer.replace(/[\/\\:?*"<>|]/g, '-').trim();
+      const folder = type === 'QUOTATION' ? 'quotations' : 'pi';
+      const prefix = type === 'QUOTATION' ? 'Quotation' : 'PI';
+      const r2HtmlKey = `${company.toLowerCase()}/${folder}/${safeDocName}/${prefix} - ${safeDocName} - ${safeCustName}.html`;
+      return await R2Service.uploadBuffer(Buffer.from(html, 'utf-8'), r2HtmlKey, 'text/html; charset=utf-8');
+    } catch {
+      return null;
+    }
   }
 
   // ==========================================
@@ -713,6 +799,9 @@ export class DocumentService {
       totalAmount: number;
       totalInWords: string;
     };
+    paymentTerms?: string;
+    deliveryTerms?: string;
+    freightTerms?: string;
     logoDataUrl: string;
     company?: CompanyEntity;
     version?: number;
@@ -727,10 +816,18 @@ export class DocumentService {
 
     const subTotal = data.totals ? data.totals.subTotal : data.items.reduce((s, it) => s + (it.amount || ((it.qty || 1) * (it.unitPrice || 0))), 0);
     const packingForwarding = data.totals ? data.totals.packingForwarding : 0;
-    const gstAmount = data.totals ? data.totals.gstAmount : Math.round(subTotal * 0.18 * 100) / 100;
+    const gstAmount = data.totals ? data.totals.gstAmount : Math.round((subTotal + packingForwarding) * 0.18 * 100) / 100;
     const totalAmount = data.totals ? data.totals.totalAmount : Math.round(subTotal + packingForwarding + gstAmount);
     const roundOff = data.totals ? data.totals.roundOff : Math.round((totalAmount - (subTotal + packingForwarding + gstAmount)) * 100) / 100;
     const totalInWords = data.totals ? data.totals.totalInWords : this.numberToIndianWords(totalAmount);
+    const paymentDisplay = escapeHtml(data.paymentTerms?.trim() || DEFAULT_COMMERCIAL_TERMS.payment);
+    const deliveryDisplay = escapeHtml(data.deliveryTerms?.trim() || DEFAULT_COMMERCIAL_TERMS.delivery);
+    const freightDisplay = escapeHtml(
+      data.freightTerms?.trim() ||
+        (packingForwarding > 0
+          ? `Packing & Forwarding ₹ ${packingForwarding.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+          : DEFAULT_COMMERCIAL_TERMS.freight)
+    );
 
     const rowsHtml = data.items
       .slice(0, 7)
@@ -863,11 +960,11 @@ export class DocumentService {
         </div>
         <div style="font-weight: 700; color: ${primaryColor}; margin-bottom: 4px;">Additional Notes</div>
         <table style="font-size: 10px; width: 100%;">
-          <tr><td style="width: 25%; color: #64748b;">Payment</td><td>100% Advance along with Purchase Order</td></tr>
-          <tr><td style="color: #64748b;">Delivery</td><td>Ready Stock - Subject to prior sale</td></tr>
-          <tr><td style="color: #64748b;">GST</td><td>18% Extra</td></tr>
-          <tr><td style="color: #64748b;">Freight</td><td>To Pay Basis</td></tr>
-          <tr><td style="color: #64748b;">Insurance</td><td>Extra (On your scope)</td></tr>
+          <tr><td style="width: 25%; color: #64748b;">Payment</td><td>${paymentDisplay}</td></tr>
+          <tr><td style="color: #64748b;">Delivery</td><td>${deliveryDisplay}</td></tr>
+          <tr><td style="color: #64748b;">GST</td><td>${DEFAULT_COMMERCIAL_TERMS.gst}</td></tr>
+          <tr><td style="color: #64748b;">Freight</td><td>${freightDisplay}</td></tr>
+          <tr><td style="color: #64748b;">Insurance</td><td>${DEFAULT_COMMERCIAL_TERMS.insurance}</td></tr>
         </table>
       </td>
       <td style="width: 45%; vertical-align: top; text-align: right;">
@@ -937,6 +1034,9 @@ export class DocumentService {
       totalAmount: number;
       totalInWords: string;
     };
+    paymentTerms?: string;
+    deliveryTerms?: string;
+    freightTerms?: string;
     logoDataUrl: string;
     company?: CompanyEntity;
     version?: number;
@@ -951,10 +1051,18 @@ export class DocumentService {
 
     const subTotal = data.totals ? data.totals.subTotal : data.items.reduce((s, it) => s + (it.amount || ((it.qty || 1) * (it.unitPrice || 0))), 0);
     const packingForwarding = data.totals ? data.totals.packingForwarding : 0;
-    const gstAmount = data.totals ? data.totals.gstAmount : Math.round(subTotal * 0.18 * 100) / 100;
+    const gstAmount = data.totals ? data.totals.gstAmount : Math.round((subTotal + packingForwarding) * 0.18 * 100) / 100;
     const totalAmount = data.totals ? data.totals.totalAmount : Math.round(subTotal + packingForwarding + gstAmount);
     const roundOff = data.totals ? data.totals.roundOff : Math.round((totalAmount - (subTotal + packingForwarding + gstAmount)) * 100) / 100;
     const totalInWords = data.totals ? data.totals.totalInWords : this.numberToIndianWords(totalAmount);
+    const paymentDisplay = escapeHtml(data.paymentTerms?.trim() || DEFAULT_COMMERCIAL_TERMS.payment);
+    const deliveryDisplay = escapeHtml(data.deliveryTerms?.trim() || DEFAULT_COMMERCIAL_TERMS.delivery);
+    const freightDisplay = escapeHtml(
+      data.freightTerms?.trim() ||
+        (packingForwarding > 0
+          ? `Packing & Forwarding ₹ ${packingForwarding.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+          : DEFAULT_COMMERCIAL_TERMS.freight)
+    );
 
     const rowsHtml = data.items
       .slice(0, 5)
@@ -1084,10 +1192,12 @@ export class DocumentService {
       <td style="width: 55%; vertical-align: top; padding-right: 20px;">
         <div style="font-weight: 700; color: ${primaryColor}; margin-bottom: 4px;">Terms and Conditions</div>
         <div style="font-size: 10px; color: #475569; margin-bottom: 12px;">
-          1. 100% Advance along with Purchase Order<br>
-          2. Delivery: Ready Stock<br>
-          3. Guarantee / Warranty: Any manufacturing defects.<br>
-          4. Freight: To Pay Basis
+          1. Payment: ${paymentDisplay}<br>
+          2. Delivery: ${deliveryDisplay}<br>
+          3. GST: ${DEFAULT_COMMERCIAL_TERMS.gst}<br>
+          4. Freight: ${freightDisplay}<br>
+          5. Insurance: ${DEFAULT_COMMERCIAL_TERMS.insurance}<br>
+          6. Guarantee / Warranty: Any manufacturing defects.
         </div>
         <div style="font-weight: 700; color: ${primaryColor}; margin-bottom: 4px;">Bank Details</div>
         <table style="font-size: 10px; width: 100%;">

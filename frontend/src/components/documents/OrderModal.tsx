@@ -19,6 +19,7 @@ import {
 import { Order } from '../../types';
 import { useAuth } from '../../lib/auth-context';
 import { getDispatchStageMeta, getOrderDispatchStage } from '../../lib/dispatch';
+import { CommercialTermsSummary } from '../common/CommercialTermsSection';
 import { DocumentItemsSummaryTable } from './DocumentItemsSummaryTable';
 
 interface OrderModalProps {
@@ -213,7 +214,18 @@ export function OrderModal({ isOpen, onClose, order }: OrderModalProps) {
           )}
 
           {/* Itemized Line Items */}
-          <DocumentItemsSummaryTable items={order.items} title="Ordered Items" />
+          <DocumentItemsSummaryTable
+            items={order.items}
+            packingForwarding={order.packingForwarding}
+            title="Ordered Items"
+          />
+
+          <CommercialTermsSummary
+            paymentTerms={order.paymentTerms}
+            deliveryTerms={order.deliveryTerms}
+            freightTerms={order.freightTerms}
+            packingForwarding={order.packingForwarding}
+          />
 
           {/* Remarks */}
           {order.remarks && (

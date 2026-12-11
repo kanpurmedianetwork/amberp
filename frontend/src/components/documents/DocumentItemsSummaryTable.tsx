@@ -2,9 +2,11 @@
 
 import React from 'react';
 import { DocumentItem } from '../../types';
+import { calculateDocumentTotals } from '../../lib/pricing';
 
 interface DocumentItemsSummaryTableProps {
   items?: DocumentItem[];
+  packingForwarding?: number;
   title?: string;
 }
 
@@ -13,19 +15,15 @@ interface DocumentItemsSummaryTableProps {
  */
 export function DocumentItemsSummaryTable({
   items = [],
+  packingForwarding = 0,
   title = 'Line Items & Valuation Summary',
 }: DocumentItemsSummaryTableProps) {
   const safeItems = Array.isArray(items) ? items : [];
-  const subTotal = safeItems.reduce((sum, it) => {
-    const lineAmount =
-      typeof it.amount === 'number' && it.amount > 0
-        ? it.amount
-        : (it.qty || 0) * (it.unitPrice || 0);
-    return sum + lineAmount;
-  }, 0);
-  const gstAmount = Math.round(subTotal * 0.18 * 100) / 100;
-  const grandTotal = Math.round(subTotal + gstAmount);
-  const hasPricing = subTotal > 0;
+  const totals = calculateDocumentTotals(safeItems, packingForwarding);
+  const subTotal = totals.subTotal;
+  const gstAmount = totals.gstAmount;
+  const grandTotal = totals.grandTotal;
+  const hasPricing = totals.taxableTotal > 0;
 
   return (
     <div>
@@ -89,11 +87,19 @@ export function DocumentItemsSummaryTable({
         </table>
 
         {hasPricing && (
-          <div className="bg-slate-50 border-t border-slate-200 px-4 py-2.5 flex flex-wrap items-center justify-end gap-6 text-[11px]">
+          <div className="bg-slate-50 border-t border-slate-200 px-4 py-2.5 flex flex-wrap items-center justify-end gap-5 text-[11px]">
             <div className="text-slate-600">
               Subtotal:{' '}
               <span className="font-mono font-semibold text-slate-900">
                 ₹ {subTotal.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+              </span>
+            </div>
+            <div className="text-slate-600">
+              Forwarding &amp; Packaging:{' '}
+              <span className="font-mono font-semibold text-slate-900">
+                {totals.packingForwarding > 0
+                  ? `₹ ${totals.packingForwarding.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+                  : 'Nil'}
               </span>
             </div>
             <div className="text-slate-600">

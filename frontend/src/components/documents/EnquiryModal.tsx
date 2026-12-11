@@ -29,6 +29,8 @@ import { Enquiry, DocumentItem, DocumentVersionSnapshot } from '../../types';
 import { apiRequest } from '../../lib/api';
 import { useAuth } from '../../lib/auth-context';
 import { ProductSelect } from '../common/ProductSelect';
+import { CommercialTermsSection, CommercialTermsSummary } from '../common/CommercialTermsSection';
+import { calculateDocumentTotals, DEFAULT_COMMERCIAL_TERMS } from '../../lib/pricing';
 import { DocumentItemsSummaryTable } from './DocumentItemsSummaryTable';
 
 export type EnquiryModalTab = 'edit' | 'history' | 'overview';
@@ -63,6 +65,10 @@ export function EnquiryModal({
   const [status, setStatus] = useState('Open');
   const [assignedPerson, setAssignedPerson] = useState('');
   const [remarks, setRemarks] = useState('');
+  const [packingForwarding, setPackingForwarding] = useState<number>(0);
+  const [paymentTerms, setPaymentTerms] = useState<string>(DEFAULT_COMMERCIAL_TERMS.payment);
+  const [deliveryTerms, setDeliveryTerms] = useState<string>(DEFAULT_COMMERCIAL_TERMS.delivery);
+  const [freightTerms, setFreightTerms] = useState<string>(DEFAULT_COMMERCIAL_TERMS.freight);
   const [items, setItems] = useState<DocumentItem[]>([]);
   const [changeNote, setChangeNote] = useState('');
   const [saving, setSaving] = useState(false);
@@ -81,6 +87,10 @@ export function EnquiryModal({
       setStatus(enquiry.status || 'Open');
       setAssignedPerson(enquiry.assignedPerson || '');
       setRemarks(enquiry.remarks || '');
+      setPackingForwarding(enquiry.packingForwarding || 0);
+      setPaymentTerms(enquiry.paymentTerms || DEFAULT_COMMERCIAL_TERMS.payment);
+      setDeliveryTerms(enquiry.deliveryTerms || DEFAULT_COMMERCIAL_TERMS.delivery);
+      setFreightTerms(enquiry.freightTerms || DEFAULT_COMMERCIAL_TERMS.freight);
       setChangeNote('');
       setError(null);
       setSuccessToast(null);
@@ -162,12 +172,10 @@ export function EnquiryModal({
     setTimeout(() => setSuccessToast(null), 4000);
   };
 
-  const calculateSubtotal = () =>
-    items.reduce((sum, it) => sum + (it.amount || (it.unitPrice || 0) * (it.qty || 1)), 0);
-
-  const subTotal = calculateSubtotal();
-  const gstAmount = Math.round(subTotal * 0.18 * 100) / 100;
-  const grandTotal = Math.round(subTotal + gstAmount);
+  const totals = calculateDocumentTotals(items, packingForwarding);
+  const subTotal = totals.subTotal;
+  const gstAmount = totals.gstAmount;
+  const grandTotal = totals.grandTotal;
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -209,6 +217,10 @@ export function EnquiryModal({
           status,
           assignedPerson: assignedPerson.trim() || undefined,
           remarks: remarks.trim() || undefined,
+          packingForwarding: totals.packingForwarding,
+          paymentTerms: paymentTerms.trim() || DEFAULT_COMMERCIAL_TERMS.payment,
+          deliveryTerms: deliveryTerms.trim() || DEFAULT_COMMERCIAL_TERMS.delivery,
+          freightTerms: freightTerms.trim() || '',
           items,
           changeNote: changeNote.trim(),
         }),
@@ -566,15 +578,23 @@ export function EnquiryModal({
                 </div>
 
                 {/* Subtotals if rates provided */}
-                {subTotal > 0 && (
+                {(subTotal > 0 || totals.packingForwarding > 0) && (
                   <div className="flex justify-end pt-2 border-t border-slate-100">
-                    <div className="w-64 space-y-1 text-xs">
+                    <div className="w-72 space-y-1 text-xs">
                       <div className="flex justify-between text-slate-600">
                         <span>Items Subtotal:</span>
                         <span className="font-mono">₹ {subTotal.toLocaleString('en-IN')}</span>
                       </div>
                       <div className="flex justify-between text-slate-600">
-                        <span>Est. GST (18%):</span>
+                        <span>Forwarding &amp; Packaging:</span>
+                        <span className="font-mono">
+                          {totals.packingForwarding > 0
+                            ? `₹ ${totals.packingForwarding.toLocaleString('en-IN')}`
+                            : 'Nil'}
+                        </span>
+                      </div>
+                      <div className="flex justify-between text-slate-600">
+                        <span>GST (18% Fixed):</span>
                         <span className="font-mono">₹ {gstAmount.toLocaleString('en-IN')}</span>
                       </div>
                       <div className="flex justify-between text-slate-900 font-bold border-t border-slate-200 pt-1">
@@ -585,6 +605,20 @@ export function EnquiryModal({
                   </div>
                 )}
               </div>
+
+              {/* Forwarding, Packaging & Commercial Terms */}
+              <CommercialTermsSection
+                packingForwarding={packingForwarding}
+                onPackingForwardingChange={setPackingForwarding}
+                paymentTerms={paymentTerms}
+                onPaymentTermsChange={setPaymentTerms}
+                deliveryTerms={deliveryTerms}
+                onDeliveryTermsChange={setDeliveryTerms}
+                freightTerms={freightTerms}
+                onFreightTermsChange={setFreightTerms}
+                accentColor={isPanels ? 'indigo' : 'orange'}
+                compact
+              />
 
               {/* Remarks & Mandatory Revision Note */}
               <div className="bg-white p-4 rounded-lg border border-slate-200 shadow-xs space-y-3">
@@ -920,7 +954,18 @@ export function EnquiryModal({
                   </div>
                 )}
 
-                <DocumentItemsSummaryTable items={enquiry.items} title="Enquiry Items & Valuation" />
+                <DocumentItemsSummaryTable
+                  items={enquiry.items}
+                  packingForwarding={enquiry.packingForwarding}
+                  title="Enquiry Items & Valuation"
+                />
+
+                <CommercialTermsSummary
+                  paymentTerms={enquiry.paymentTerms}
+                  deliveryTerms={enquiry.deliveryTerms}
+                  freightTerms={enquiry.freightTerms}
+                  packingForwarding={enquiry.packingForwarding}
+                />
 
                 {enquiry.remarks && (
                   <div className="p-3 bg-slate-50 rounded border border-slate-200 text-xs text-slate-700">

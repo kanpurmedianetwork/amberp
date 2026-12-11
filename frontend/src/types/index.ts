@@ -85,6 +85,10 @@ export interface Enquiry {
   reference?: string;
   status: string;
   remarks?: string;
+  packingForwarding?: number;
+  paymentTerms?: string;
+  deliveryTerms?: string;
+  freightTerms?: string;
   items: DocumentItem[];
   allSummary?: string;
   company?: CompanyEntity;
@@ -141,6 +145,10 @@ export interface Order {
   dispatchUpdatedAt?: string;
   reference?: string;
   remarks?: string;
+  packingForwarding?: number;
+  paymentTerms?: string;
+  deliveryTerms?: string;
+  freightTerms?: string;
   items: DocumentItem[];
   allSummary?: string;
   company?: CompanyEntity;
@@ -159,6 +167,7 @@ export interface DocumentVersionSnapshot {
   items: DocumentItem[];
   totals?: {
     subTotal: number;
+    packingForwarding?: number;
     gstAmount: number;
     roundOff: number;
     totalAmount: number;
@@ -179,6 +188,10 @@ export interface Quotation {
   email?: string;
   status: string;
   remarks?: string;
+  packingForwarding?: number;
+  paymentTerms?: string;
+  deliveryTerms?: string;
+  freightTerms?: string;
   reference?: string;
   items: DocumentItem[];
   allSummary?: string;
@@ -211,6 +224,10 @@ export interface ProformaInvoice {
   purchaseOrder?: string;
   orderDate?: string;
   remarks?: string;
+  packingForwarding?: number;
+  paymentTerms?: string;
+  deliveryTerms?: string;
+  freightTerms?: string;
   reference?: string;
   items: DocumentItem[];
   allSummary?: string;

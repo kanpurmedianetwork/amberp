@@ -46,7 +46,23 @@ enquiryRouter.get('/:id', authMiddleware, async (req: AuthenticatedRequest, res:
 
 enquiryRouter.post('/', authMiddleware, requireRole(['ADMIN', 'SALES']), async (req: AuthenticatedRequest, res: Response) => {
   try {
-    const { customer, contactPerson, assignedPerson, city, state, phone, email, reference, status, remarks, items } = req.body;
+    const {
+      customer,
+      contactPerson,
+      assignedPerson,
+      city,
+      state,
+      phone,
+      email,
+      reference,
+      status,
+      remarks,
+      packingForwarding,
+      paymentTerms,
+      deliveryTerms,
+      freightTerms,
+      items,
+    } = req.body;
     const company = getWriteCompanyEntity(req, res, req.body?.company);
     if (!company) return;
     if (!customer) {
@@ -70,6 +86,10 @@ enquiryRouter.post('/', authMiddleware, requireRole(['ADMIN', 'SALES']), async (
       reference,
       status: status || 'Open',
       remarks,
+      packingForwarding,
+      paymentTerms,
+      deliveryTerms,
+      freightTerms,
       items,
       company,
       user: req.user!,
